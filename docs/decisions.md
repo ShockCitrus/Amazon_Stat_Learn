@@ -1,0 +1,88 @@
+# Decisions
+
+Durable project decisions, append-only. Add a new numbered entry; do not rewrite
+old ones (if a decision changes, add a superseding entry and reference the old
+ID). Transient session progress belongs in `.opencode/local/state.md`, not here.
+
+## D001 — Project implementation language is R
+
+R is the analysis language for the project. Existing Python helper scripts for
+merging/validation are kept local only and ignored by git (`*.py`).
+
+## D002 — No CSV or generated data in git
+
+Row-level data files (source and generated CSVs) are large or regenerable and
+are excluded via `.gitignore` (`*.csv`). Committed content is code (and small
+derived summaries only if needed). CI fails a PR that adds a `.csv` file.
+
+*Why:* repository size, privacy, reproducibility from scripts on local inputs.
+
+## D003 — Branch model, PRs and CI
+
+- `main` = stable/deliverable, tagged at milestones; `dev` = integration,
+  always runnable.
+- Short-lived branches from `dev`: `feature/`, `analysis/`, `fix/`, `docs/`.
+- PRs into `dev`, CI must pass, squash-merge and delete branch.
+- `dev` → `main` only at milestones via merge commit, then tag.
+- CI (`.github/workflows/checks.yml`) checks PR diffs for CSVs and that R
+  scripts parse.
+- GitHub branch protection is unavailable on the free private repo (403:
+  "Upgrade to GitHub Pro or make this repository public to enable this
+  feature"), so the rules are convention, not enforced; do not retry enabling it.
+
+## D004 — Avoid `data.table::fread` for CSV reading
+
+`data.table::fread` in the tested version (1.18.6.1) does not unescape doubled
+quotes inside quoted fields and strips trailing whitespace, corrupting product
+titles. Use base `read.csv()` (or `readr::read_csv()`). `01_build_dataset.R`
+reads with `read.csv(colClasses = "character", na.strings = character(0),
+check.names = FALSE, comment.char = "", encoding = "UTF-8")` and only uses
+`data.table` for joining/writing.
+
+## D005 — Analysis year 2021, with 2022 robustness check
+
+The proposal chooses 2021 ("new online buying paradigm post-COVID19") and one
+analysis year per customer, with a 2022 robustness check on order rates /
+survey timing. 2021 covers 467,870 item rows and 4,862 customers (96.7%);
+2022 has 442,230 rows / 4,868 customers. Life changes from the survey are
+treated as 2021 events.
+
+## D006 — Build the 2021 dataset in a new script, not by editing `merge_datasets.R`
+
+`merge_datasets.R` remains the full-history item-level merge.
+`01_build_dataset.R [year] [purchases.csv] [survey.csv] [output.csv]` filters
+to the chosen year and joins survey answers; customer-level aggregation,
+`underestimator` and analysis subsets are added there next.
+
+## D007 — Survey has no timestamp
+
+The survey contains no timestamp, so we cannot check when a respondent
+answered the survey relative to their 2021 purchases; the analysis proceeds
+without that check (document as a limitation rather than attempting it).
+
+## D008 — Project memory layout for agents
+
+- `AGENTS.md` (committed, shared, teammate-safe): purpose/pipeline, key
+  commands, non-negotiables, workflow, memory rules.
+- `docs/decisions.md` (committed, append-only): durable decisions and why.
+- `.opencode/local/state.md` (personal/local, gitignored via
+  `.opencode/local/`): current objective, verified vs unverified progress, exact
+  next action, blockers/open questions, relevant files/commands.
+- `.opencode/skills/resume/` and `.opencode/skills/checkpoint/` (committed,
+  shared): procedures for reconstructing context and for updating state /
+  recording decisions at a natural stopping point.
+- Update state only at natural stopping points or explicit "checkpoint"
+  requests, not after every turn.
+
+*Why:* keeps durable shared knowledge in git while transient per-person
+progress stays local, so a fresh session can resume from state + docs.
+
+## D009 — Global R course scope skill is personal and outside the repo
+
+Diego's global skill `~/.config/opencode/skills/r-course-scope/` encodes R
+constructs/conventions from supplied course material only. Raw course files
+(HTML handouts, slides, etc.) are stored in
+`~/.local/share/opencode/r-course-scope/materials/` with a manifest, never in
+this repository or in the skill body. Depth labels are provisional until
+confirmed; ambiguities (course identity, week order, lecture vs lab) are
+flagged for Diego rather than guessed.

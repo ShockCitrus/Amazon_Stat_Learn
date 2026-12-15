@@ -1,0 +1,61 @@
+# Agent guide — Amazon_Stat_Learn
+
+## Purpose and current pipeline
+
+Statistical learning project on why **actual** Amazon order frequency (from
+transaction data) differs from **self-reported** frequency (`Q-amazon-use-how-oft`).
+Main analysis year is 2021 (one year per customer), with 2022 as a robustness
+check. Full proposal: `docs/proposal.pdf`.
+
+| Stage | Script | Status |
+|---|---|---|
+| Full-history item-level merge | `merge_datasets.R` | done |
+| Filter to 2021 and join survey | `01_build_dataset.R` | done |
+| Customer-level aggregation, `underestimator`, subsets | `01_build_dataset.R` (extend) | next |
+| Per-order features, factor analysis, k-means | `02_features.R`, `03_clustering.R` | planned |
+| Classification for `underestimator` | `04_classification.R` | planned |
+| Regression for spend per order / overspending | `05_regression.R` | planned |
+
+`README.md` has the data description and research question; `CONTRIBUTING.md`
+and `docs/team-workflow.md` have workflow details.
+
+## Key commands
+
+```r
+# from the repository root; requires local survey.csv and amazon-purchases.csv
+Rscript merge_datasets.R        # -> amazon_merged.csv (full history, item level)
+Rscript 01_build_dataset.R      # -> amazon_2021.csv (default year 2021)
+Rscript 01_build_dataset.R 2022 # robustness year -> amazon_2022.csv
+```
+
+Input data and generated CSVs are local only and gitignored.
+
+## Non-negotiables
+
+- Read CSVs with base `read.csv()` or `readr::read_csv()`. **Never use
+  `data.table::fread()`**: in the tested version (1.18.6.1) it corrupts quoted
+  product titles (fails to unescape doubled quotes, strips trailing whitespace).
+- Never commit CSV or generated data to git — code only (small derived
+  summaries only if truly needed).
+- One numbered script per analysis stage; set `set.seed(...)` for anything
+  stochastic.
+- Never push directly to `main` or `dev`. Branch from `dev`, open a PR into
+  `dev` using the template, wait for CI checks to pass, squash-merge and delete
+  the branch. `dev` → `main` only at milestones via merge commit, then tag.
+  Branch protection is unavailable on this free private repo, so this is
+  convention, not enforced. Teammates manage their own GitHub accounts,
+  reviews and invitations — do not act on their behalf.
+- Commit messages: imperative mood, one-line summary.
+
+## Project memory
+
+- **Before substantive work**, read `.opencode/local/state.md` if it exists
+  (personal/local, gitignored) and the relevant docs (`README.md`,
+  `CONTRIBUTING.md`, `docs/decisions.md`, `docs/proposal.pdf`).
+- **Durable decisions** (why we chose X) go in `docs/decisions.md` — append-only,
+  committed with the related change.
+- **Transient/personal progress** (where we are, next action, open questions)
+  stays in `.opencode/local/state.md` — never commit it.
+- The `resume` skill reconstructs context at session start. **When the user says
+  "checkpoint", run the `checkpoint` procedure**: update `state.md` and record
+  any durable decisions, at a natural stopping point.
