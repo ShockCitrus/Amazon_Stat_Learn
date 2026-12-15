@@ -86,3 +86,15 @@ constructs/conventions from supplied course material only. Raw course files
 this repository or in the skill body. Depth labels are provisional until
 confirmed; ambiguities (course identity, week order, lecture vs lab) are
 flagged for Diego rather than guessed.
+
+## D010 — Course scope skill is the lab code only; theory is out of scope
+
+Diego confirmed (2026-12-15) that the three supplied handouts are the code of
+the course labs and that R is used nowhere outside the labs. The global
+`r-course-scope` skill therefore records only exact R constructs, packages,
+conventions, and gaps from the supplied lab files; statistical theory (PCA,
+factor analysis, regression, …) is not documented there because Diego already
+knows it. Depth labels ("provisional / lecture unconfirmed") and week-number
+ambiguities are dropped — all recorded constructs are simply "seen in the
+supplied lab code". More lab files can be added to the local materials folder
+and `references/` if supplied later.
