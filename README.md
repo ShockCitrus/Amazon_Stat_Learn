@@ -26,6 +26,7 @@ hypotheses:1. **Shared accounts / households** — orders are placed by other pe
 | Spend-per-order and overspending regression | `05_regression.R` | done |
 | 2022 order-rate robustness check | `06_robustness.R` | done |
 | Report (English, figures + results) | `report/report.md` | done |
+| Exploratory calibration / reporting-bias follow-up | `07_explore.R`, `report/explore.md` | done |
 
 Analysis dataset plan: keep 2021 transactions only, group item rows by
 customer and `Order Date` to obtain real orders, then attach survey answers and
@@ -39,7 +40,9 @@ actual order frequency, `underestimator` and the three analysis subset flags.
 Stages `02`-`06` build the per-order features and factor scores, k-means
 profiles, classification models, spend/overspending regressions and the 2022
 order-rate robustness check. The results and conclusions are in
-[`report/report.md`](report/report.md); figures are in `report/figures/`.
+[`report/report.md`](report/report.md); the exploratory follow-up on direction
+of misreporting, financial exposure and routine buying is in
+[`report/explore.md`](report/explore.md). Figures are in `report/figures/`.
 
 ## Data
 
@@ -68,6 +71,7 @@ Rscript merge_datasets.R       # full-history item-level merge -> amazon_merged.
 Rscript run_all.R              # full pipeline: 01-06 for 2021 + 2022 check
 Rscript 01_build_dataset.R     # 2021 analysis base -> amazon_2021.csv, customers_2021.csv
 Rscript 01_build_dataset.R 2022  # robustness year -> amazon_2022.csv, customers_2022.csv
+Rscript 07_explore.R           # exploratory follow-up (requires 01-03 outputs + 2022)
 ```
 
 ## Workflow

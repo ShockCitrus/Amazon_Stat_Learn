@@ -131,3 +131,19 @@ only for dates, output and id lookup and are flagged in the scripts. Stage
 *Why:* Diego confirmed (2026-12-15) the base-R + course-lab convention for new
 scripts; rewriting stage 01 was not requested. Full models are not re-run on
 2022; `06_robustness.R` only checks order rates and underestimator prevalence.
+
+## D013 — Exploratory follow-up on calibration and reporting bias
+
+On the local-only `diego_explore` branch, `07_explore.R` explores an
+alternative framing: since `underestimator` is a rare tail (8.8%), it compares
+the reported frequency category with the actual order-rate category (`<5`,
+`5-10`, `>10` orders/month) and classifies customers as accurate,
+over-reporting or under-reporting. It also tests financial exposure
+(spend/income) and routine-buying features within a tight order-volume window
+(70-120 orders/year), plus main effects of shocks/vulnerabilities and 2021-2022
+changes.
+
+*Why:* after the main report showed weak binary-classification AUC, Diego asked
+for an exploratory branch to check whether the question framing missed stronger
+patterns. `07_explore.R` is exploratory and not wired into `run_all.R`; the
+main pipeline and report remain as committed on `diego_prov`.
