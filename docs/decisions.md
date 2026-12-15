@@ -98,3 +98,36 @@ knows it. Depth labels ("provisional / lecture unconfirmed") and week-number
 ambiguities are dropped — all recorded constructs are simply "seen in the
 supplied lab code". More lab files can be added to the local materials folder
 and `references/` if supplied later.
+
+## D011 — `underestimator` definition and analysis subsets
+
+- An order is one distinct `Order Date` per customer (item rows grouped by
+  `Survey ResponseID` + `Order Date`); `orders_per_month = distinct orders / 12`
+  (full-year rate).
+- `Q-amazon-use-how-oft` gives the upper bound of the reported range:
+  "Less than 5" -> 5, "5 - 10" -> 10. `underestimator = 1` when
+  `orders_per_month` is strictly greater than that upper bound; the open
+  "More than 10 times per month" group is excluded (`underestimator = NA`)
+  because it cannot underestimate.
+- Subsets: full sample; solo account (`Q-amazon-use-howmany` == "1 (just me!)");
+  solo account + solo household (`Q-amazon-use-hh-size` == "1 (just me!)").
+- `Q-life-changes` is split into negative shocks (lost a job, divorce) and
+  logistical changes (moved, had a child, became pregnant); substance use is
+  coded as current use ("Yes").
+
+*Why:* decided with Diego before coding the 2021 aggregation (2026-12-15);
+resolves the ambiguity of mapping the three survey categories to actual order
+frequency.
+
+## D012 — New analysis scripts follow the course R scope
+
+Stages `02`-`05` use base R plus the dplyr verbs and ggplot2 constructs seen in
+the supplied course labs (no `data.table` in new analysis scripts). Necessary
+helpers outside the lab code (`as.Date`, `write.csv`, `match`, `png`) are used
+only for dates, output and id lookup and are flagged in the scripts. Stage
+`01_build_dataset.R` keeps its existing `data.table` read/join/write style
+(D004) and adds the customer-level aggregation with its own conventions.
+
+*Why:* Diego confirmed (2026-12-15) the base-R + course-lab convention for new
+scripts; rewriting stage 01 was not requested. Full models are not re-run on
+2022; `06_robustness.R` only checks order rates and underestimator prevalence.

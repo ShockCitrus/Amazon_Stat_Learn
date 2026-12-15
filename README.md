@@ -19,10 +19,13 @@ hypotheses:1. **Shared accounts / households** — orders are placed by other pe
 |---|---|---|
 | Merge purchases with survey (item level, all years) | `merge_datasets.R` | done |
 | Filter transactions to 2021 and join survey | `01_build_dataset.R` | done |
-| Customer-level aggregation, `underestimator`, analysis subsets | `01_build_dataset.R` (extended) | planned |
-| Per-order features, factor analysis, k-means profiles | `02_features.R`, `03_clustering.R` | planned |
-| Logistic regression / tree / random forest for `underestimator` | `04_classification.R` | planned |
-| Spend-per-order and overspending regression | `05_regression.R` | planned |
+| Customer-level aggregation, `underestimator`, analysis subsets | `01_build_dataset.R` | done |
+| Per-order features, factor analysis | `02_features.R` | done |
+| K-means buying-style profiles | `03_clustering.R` | done |
+| Logistic regression / tree / random forest for `underestimator` | `04_classification.R` | done |
+| Spend-per-order and overspending regression | `05_regression.R` | done |
+| 2022 order-rate robustness check | `06_robustness.R` | done |
+| Report (English, figures + results) | `report/report.md` | done |
 
 Analysis dataset plan: keep 2021 transactions only, group item rows by
 customer and `Order Date` to obtain real orders, then attach survey answers and
@@ -30,8 +33,13 @@ build the subsets (full sample, solo account, solo account and solo household).
 
 `merge_datasets.R` is the initial full-history, item-level merge.
 `01_build_dataset.R` filters the purchases to the analysis year (2021 by
-default; 2022 can be generated for the robustness check) and joins the survey
-answers; the customer-level aggregation is added there next.
+default; 2022 can be generated for the robustness check), joins the survey
+answers and builds the customer-level table (`customers_<year>.csv`) with the
+actual order frequency, `underestimator` and the three analysis subset flags.
+Stages `02`-`06` build the per-order features and factor scores, k-means
+profiles, classification models, spend/overspending regressions and the 2022
+order-rate robustness check. The results and conclusions are in
+[`report/report.md`](report/report.md); figures are in `report/figures/`.
 
 ## Data
 
@@ -57,8 +65,9 @@ strips trailing whitespace, which corrupts product titles.
 
 ```r
 Rscript merge_datasets.R       # full-history item-level merge -> amazon_merged.csv
-Rscript 01_build_dataset.R     # 2021 analysis base -> amazon_2021.csv
-Rscript 01_build_dataset.R 2022  # robustness year -> amazon_2022.csv
+Rscript run_all.R              # full pipeline: 01-06 for 2021 + 2022 check
+Rscript 01_build_dataset.R     # 2021 analysis base -> amazon_2021.csv, customers_2021.csv
+Rscript 01_build_dataset.R 2022  # robustness year -> amazon_2022.csv, customers_2022.csv
 ```
 
 ## Workflow
