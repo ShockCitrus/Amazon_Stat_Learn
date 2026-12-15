@@ -59,4 +59,5 @@ Rscript merge_datasets.R   # writes amazon_merged.csv
 
 `main` holds stable, tagged milestones; `dev` is the integration branch. Work on
 short-lived `feature/`, `analysis/` and `fix/` branches merged into `dev` by
-pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
+pull request. New to GitHub? Read [docs/team-workflow.md](docs/team-workflow.md).
+See also [CONTRIBUTING.md](CONTRIBUTING.md).
