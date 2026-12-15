@@ -18,3 +18,6 @@ renv/sandbox/
 # Logs and OS files
 *.log
 .DS_Store
+
+# Personal/local agent state (not shared)
+.opencode/local/
