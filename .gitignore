@@ -1,0 +1,15 @@
+# Data files are large or regenerable (see README)
+*.csv
+
+# Python helper scripts kept local; this is an R project
+*.py
+
+# R artifacts
+.Rhistory
+.RData
+.Rproj.user/
+Rplots.pdf
+
+# Logs and OS files
+*.log
+.DS_Store
