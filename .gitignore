@@ -10,6 +10,11 @@
 .Rproj.user/
 Rplots.pdf
 
+# renv
+renv/library/
+renv/staging/
+renv/sandbox/
+
 # Logs and OS files
 *.log
 .DS_Store
