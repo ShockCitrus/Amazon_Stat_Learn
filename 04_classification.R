@@ -21,7 +21,8 @@
 # Defaults: 2021, customers_<year>.csv, features_<year>.csv
 #
 # R scope note: base R + glm/rpart/randomForest constructs from the course
-# labs; `match` and `write.csv`/`png` are necessary lookup/I/O outside lab code.
+# labs; `match`, `write.csv`, `png`/`dev.off`, `sprintf` and profile `confint`
+# on glm are necessary lookup/I/O/summary helpers outside lab code.
 
 suppressPackageStartupMessages({
   library(rpart)
@@ -55,7 +56,9 @@ model_vars <- c("underestimator", "Q-amazon-use-howmany", "Q-amazon-use-hh-size"
                 "Q-demos-gender", "negative_shock", "logistical_shock",
                 "current_smoker", "current_marijuana", "current_alcohol",
                 "factor1", "factor2")
-dat <- customers[complete.cases(customers[, model_vars]), ]
+complete_row <- rep(TRUE, nrow(customers))
+for (v in model_vars) complete_row <- complete_row & !is.na(customers[[v]])
+dat <- customers[complete_row, , drop = FALSE]
 dat$Y <- factor(ifelse(dat$underestimator == 1L, "Yes", "No"), levels = c("No", "Yes"))
 dat$howmany <- factor(dat[["Q-amazon-use-howmany"]])
 dat$hh_size <- factor(dat[["Q-amazon-use-hh-size"]])
@@ -74,7 +77,9 @@ cat(sprintf("customers with defined underestimator : %s\n",
 cat(sprintf("modelling sample      : %s (underestimator = 1: %s, %.1f%%)\n",
             format(nrow(dat), big.mark = ","), sum(dat$Y == "Yes"),
             100 * mean(dat$Y == "Yes")))
-cat(sprintf("variables with any NA left : %s\n", sum(!complete.cases(dat[, model_vars]))))
+left_missing <- rep(TRUE, nrow(dat))
+for (v in model_vars) left_missing <- left_missing & !is.na(dat[[v]])
+cat(sprintf("variables with any NA left : %s\n", sum(!left_missing)))
 
 # Stratified 75/25 split by class (course S2).
 set.seed(16487)
@@ -189,7 +194,12 @@ results <- do.call(rbind, lapply(names(models), function(m) {
   roc_m <- roc_values(test_dat$Y, models[[m]]$prob)
   vals <- round(c(met, AUC = auc_manual(roc_m)), 3)
   data.frame(Method = m, n_test = nrow(test_dat),
-             as.data.frame(as.list(vals)), check.names = FALSE)
+             Accuracy = vals[["Accuracy"]],
+             Sensitivity = vals[["Sensitivity"]],
+             Specificity = vals[["Specificity"]],
+             Precision = vals[["Precision"]],
+             F1 = vals[["F1"]],
+             AUC = vals[["AUC"]])
 }))
 rownames(results) <- NULL
 cat("\nTest-set performance (threshold 0.5):\n")
@@ -202,9 +212,13 @@ thresholds <- c(0.1, 0.2, 0.3, 0.5)
 threshold_results <- do.call(rbind, lapply(names(models), function(m) {
   do.call(rbind, lapply(thresholds, function(t) {
     pred_t <- ifelse(models[[m]]$prob >= t, "Yes", "No")
-    met <- classification_metrics(test_dat$Y, pred_t)
-    data.frame(Method = m, Threshold = t, as.data.frame(as.list(round(met, 3))),
-               check.names = FALSE)
+    met <- round(classification_metrics(test_dat$Y, pred_t), 3)
+    data.frame(Method = m, Threshold = t,
+               Accuracy = met[["Accuracy"]],
+               Sensitivity = met[["Sensitivity"]],
+               Specificity = met[["Specificity"]],
+               Precision = met[["Precision"]],
+               F1 = met[["F1"]])
   }))
 }))
 cat("\nTest-set performance by probability threshold:\n")
@@ -255,17 +269,28 @@ roc_base <- roc_values(test_dat$Y, prob_base)
 roc_ext <- roc_values(test_dat$Y, prob_ext)
 roc_tree <- roc_values(test_dat$Y, prob_tree)
 roc_rf <- roc_values(test_dat$Y, prob_rf)
+par(mfrow = c(2, 2))
 plot(roc_base$FPR, roc_base$TPR, type = "l", lwd = 2, xlim = c(0, 1), ylim = c(0, 1),
      xlab = "False-positive rate", ylab = "True-positive rate",
-     main = "ROC curves on test set")
-lines(roc_ext$FPR, roc_ext$TPR, lwd = 2, col = "blue")
-lines(roc_tree$FPR, roc_tree$TPR, lwd = 2, col = "darkgreen")
-lines(roc_rf$FPR, roc_rf$TPR, lwd = 2, col = "red")
+     main = "Logistic baseline")
 abline(0, 1, lty = 2)
-legend("bottomright", legend = c("Logistic baseline", "Logistic extended",
-                                 "Decision tree", "Random forest"),
-       col = c("black", "blue", "darkgreen", "red"), lwd = 2, bty = "n")
 grid()
+plot(roc_ext$FPR, roc_ext$TPR, type = "l", lwd = 2, xlim = c(0, 1), ylim = c(0, 1),
+     xlab = "False-positive rate", ylab = "True-positive rate",
+     main = "Logistic extended")
+abline(0, 1, lty = 2)
+grid()
+plot(roc_tree$FPR, roc_tree$TPR, type = "l", lwd = 2, xlim = c(0, 1), ylim = c(0, 1),
+     xlab = "False-positive rate", ylab = "True-positive rate",
+     main = "Decision tree")
+abline(0, 1, lty = 2)
+grid()
+plot(roc_rf$FPR, roc_rf$TPR, type = "l", lwd = 2, xlim = c(0, 1), ylim = c(0, 1),
+     xlab = "False-positive rate", ylab = "True-positive rate",
+     main = "Random forest")
+abline(0, 1, lty = 2)
+grid()
+par(mfrow = c(1, 1))
 dev.off()
 
 png(sprintf("report/figures/tree_%d.png", year), width = 1000, height = 700)

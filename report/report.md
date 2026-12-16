@@ -320,10 +320,10 @@ timing remain uncertain. Full models were not re-run on 2022 (agreed scope).
   negative-shock cell has only 6 customers, so those estimates are indicative
   only.
 - R code follows the course scope (base R + dplyr/ggplot2 constructs from the
-  labs; no `data.table` in new analysis scripts). Necessary I/O/lookup helpers
-  outside the lab code (`as.Date`, `write.csv`, `match`, `png`) are flagged in
-  the scripts and in `docs/decisions.md`; stage 01 keeps its existing
-  `data.table` read/join/write style (D004, D012).
+  labs; no `data.table` anywhere). Necessary I/O/lookup/date helpers outside
+  the lab code (`write.csv`, `match`, `as.Date`/`format`, `grepl`, `png`) and
+  the few extra summary helpers are flagged in the scripts and in
+  `docs/decisions.md` (D012, D016).
 
 ## 9. Reproducing
 

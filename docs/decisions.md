@@ -178,3 +178,35 @@ the map.
 `Rscript 01_build_dataset.R` commands, `run_all.R` and the report appendix for
 no analytical gain. Header labels plus a script map make the distinction
 explicit without a disruptive restructure.
+
+## D016 — Refactor the R pipeline into course scope, keeping outputs unchanged
+
+All analysis scripts (`merge_datasets.R`, `01`-`07`) were refactored to stay
+within the course-lab R scope where it was safe and efficient to do so,
+superseding the `data.table` exception in D004/D012:
+
+- `merge_datasets.R` and `01_build_dataset.R` now use base `read.csv()` and
+  `write.csv()`, with left joins done by base `match()` lookup into aligned
+  columns; no `data.table` remains in the pipeline. Runtime and memory stayed
+  acceptable on the full files.
+- Stages `02`-`07` replaced out-of-scope helpers with covered/base idioms:
+  `complete.cases()` -> explicit `is.na` checks, `ave()` -> `cumsum()`,
+  `aggregate()`/`tapply()` -> base `split`/`lapply`/`sapply` loops, `cut()` ->
+  nested `ifelse()`, `prop.table()` -> table divided by `rowSums()`,
+  `as.formula()` -> literal formulas, and dplyr `left_join`/`distinct`/
+  `arrange`/`n()`/`.groups` -> `match()`/`unique()`/`order()`/`length()`.
+  Silhouette and ROC figures now use the course-lab plotting calls
+  (`plot(sil_km3, ...)` and one ROC panel per model).
+- Remaining helpers outside the labs are necessary and flagged in the script
+  headers: `write.csv`, `png`/`dev.off`, `match`, `as.Date`/`format`,
+  `grepl`, `sprintf`/CLI handling, `state.name`/`state.abb`, plus
+  `cor(method = "spearman")`, `confint.default`/`pnorm` (multinomial
+  summaries), `multinom(maxit = 300)` (convergence), `unclass` (loadings
+  extraction) and profile `confint` on `glm`.
+
+*Why:* keeps the project code close to what Diego has seen in the course labs
+without changing analytical results or materially slowing the pipeline. All
+generated numerical tables were checked byte-for-byte against the previous run
+(`customers` CSVs compared by value because base `write.csv()` quotes fields
+and writes `NA` strings); the merged CSV was checked row-by-row semantically
+and is unchanged. Only the two refactored figure files changed appearance.

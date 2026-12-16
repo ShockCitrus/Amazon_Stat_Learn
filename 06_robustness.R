@@ -12,8 +12,8 @@
 # Usage:
 #   Rscript 06_robustness.R [customers_2021.csv] [customers_2022.csv]
 #
-# R scope note: base R constructs from the course labs; `match`/`write.csv`
-# are necessary lookup/I/O outside lab code.
+# R scope note: base R constructs from the course labs; `match`/`write.csv`/
+# `sprintf` are necessary lookup/I/O helpers outside lab code.
 
 args <- commandArgs(trailingOnly = TRUE)
 c2021_path <- if (length(args) >= 1) args[1] else "customers_2021.csv"
@@ -56,7 +56,8 @@ cat("Order rates and underestimator prevalence by year:\n")
 print(robust_table, row.names = FALSE)
 
 # Same customers in both years: cross-tab of underestimator status.
-common_ids <- intersect(d2021[["Survey ResponseID"]], d2022[["Survey ResponseID"]])
+common_ids <- unique(d2021[["Survey ResponseID"]][
+  d2021[["Survey ResponseID"]] %in% d2022[["Survey ResponseID"]]])
 d2021_common <- d2021[match(common_ids, d2021[["Survey ResponseID"]]), ]
 d2022_common <- d2022[match(common_ids, d2022[["Survey ResponseID"]]), ]
 cat(sprintf("\nCustomers present in both years: %d\n", length(common_ids)))

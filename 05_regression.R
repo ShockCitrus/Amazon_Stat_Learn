@@ -21,7 +21,8 @@
 # Defaults: 2021, customers_<year>.csv, features_<year>.csv
 #
 # R scope note: base R lm/transform/plot constructs from the course labs;
-# `match`, `write.csv`, `png` are necessary lookup/I/O outside lab code.
+# `match`, `write.csv`, `png`/`dev.off` and `sprintf` are necessary lookup/I/O
+# helpers outside lab code.
 
 options(stringsAsFactors = FALSE)
 
@@ -47,7 +48,9 @@ customers$avg_spend_per_order <- features$avg_spend_per_order[idx]
 reg_vars <- c("avg_spend_per_order", "underestimator", "Q-demos-income",
               "Q-amazon-use-hh-size", "Q-amazon-use-howmany",
               "Q-amazon-use-how-oft", "negative_shock", "logistical_shock")
-dat <- customers[complete.cases(customers[, reg_vars]), ]
+complete_row <- rep(TRUE, nrow(customers))
+for (v in reg_vars) complete_row <- complete_row & !is.na(customers[[v]])
+dat <- customers[complete_row, , drop = FALSE]
 dat$income <- factor(dat[["Q-demos-income"]])
 dat$hh_size <- factor(dat[["Q-amazon-use-hh-size"]])
 dat$howmany <- factor(dat[["Q-amazon-use-howmany"]])
@@ -74,31 +77,38 @@ cat(sprintf("regression sample     : %s (underestimator = 1: %s)\n",
 cat(sprintf("expected-spend model  : adj R2 = %.3f\n",
             summary(expected_fit)$adj.r.squared))
 cat("\nSpend per order by underestimator x negative shock (full sample):\n")
-print(round(tapply(dat$avg_spend_per_order,
-                   list(Underestimator = dat$underestimator,
-                        NegativeShock = dat$negative_shock), mean), 2))
+print(round(sapply(split(dat$avg_spend_per_order,
+                         list(dat$underestimator, dat$negative_shock)), mean), 2))
 cat("\nCell counts:\n")
 print(table(Underestimator = dat$underestimator,
             NegativeShock = dat$negative_shock))
 cat("\nSpend per order by underestimator x logistical change (full sample):\n")
-print(round(tapply(dat$avg_spend_per_order,
-                   list(Underestimator = dat$underestimator,
-                        LogisticalChange = dat$logistical_shock), mean), 2))
+print(round(sapply(split(dat$avg_spend_per_order,
+                         list(dat$underestimator, dat$logistical_shock)), mean), 2))
 cat("\nOverspending mean by underestimator x negative shock (full sample):\n")
-print(round(tapply(dat$overspending,
-                   list(Underestimator = dat$underestimator,
-                        NegativeShock = dat$negative_shock), mean), 2))
+print(round(sapply(split(dat$overspending,
+                         list(dat$underestimator, dat$negative_shock)), mean), 2))
 
 # Formulas. In the solo subsets some control factors are constant (howmany in
 # both, hh_size in solo account + solo household), so only varying controls are
 # kept in the formula.
-focal_formula_terms <- "underestimator + negative_shock + logistical_shock + underest_neg + underest_logist"
 spend_formula_for <- function(sub) {
   controls <- c("income", "hh_size", "howmany", "how_oft")
   controls <- controls[vapply(controls, function(v) length(unique(sub[[v]])) > 1,
                               logical(1))]
-  as.formula(paste("avg_spend_per_order ~", focal_formula_terms, "+",
-                   paste(controls, collapse = " + ")))
+  key <- paste(controls, collapse = "+")
+  if (key == "income+hh_size+howmany+how_oft") {
+    avg_spend_per_order ~ underestimator + negative_shock + logistical_shock +
+      underest_neg + underest_logist + income + hh_size + howmany + how_oft
+  } else if (key == "income+hh_size+how_oft") {
+    avg_spend_per_order ~ underestimator + negative_shock + logistical_shock +
+      underest_neg + underest_logist + income + hh_size + how_oft
+  } else if (key == "income+how_oft") {
+    avg_spend_per_order ~ underestimator + negative_shock + logistical_shock +
+      underest_neg + underest_logist + income + how_oft
+  } else {
+    stop(paste("Unexpected control set:", key))
+  }
 }
 
 fit_and_tidy <- function(formula, data, model_name) {
@@ -127,7 +137,8 @@ for (sname in names(samples)) {
               sname, nrow(sub), sum(sub$underestimator),
               sum(sub$underestimator * sub$negative_shock)))
   f_spend <- spend_formula_for(sub)
-  f_over <- as.formula(paste("overspending ~", focal_formula_terms))
+  f_over <- overspending ~ underestimator + negative_shock + logistical_shock +
+    underest_neg + underest_logist
   fit_spend <- lm(f_spend, data = sub)
   fit_over <- lm(f_over, data = sub)
   fits[[paste(sname, "spend", sep = "_")]] <- fit_spend
@@ -156,27 +167,27 @@ group_rows <- list()
 for (sname in names(samples)) {
   sub <- dat[samples[[sname]], ]
   for (outcome in c("avg_spend_per_order", "overspending")) {
-    tab_neg <- aggregate(sub[[outcome]],
-                         by = list(Underestimator = sub$underestimator,
-                                   NegativeShock = sub$negative_shock),
-                         FUN = function(x) c(mean = mean(x), n = length(x)))
-    for (i in seq_len(nrow(tab_neg))) {
-      group_rows[[length(group_rows) + 1]] <- data.frame(
-        Sample = sname, Outcome = outcome,
-        Underestimator = tab_neg$Underestimator[i],
-        Event = "Negative shock", EventValue = tab_neg$NegativeShock[i],
-        Mean = tab_neg$x[i, "mean"], N = tab_neg$x[i, "n"])
+    for (ev in sort(unique(sub$negative_shock))) {
+      for (u in sort(unique(sub$underestimator))) {
+        rows <- sub$underestimator == u & sub$negative_shock == ev
+        if (sum(rows) > 0L) {
+          group_rows[[length(group_rows) + 1]] <- data.frame(
+            Sample = sname, Outcome = outcome,
+            Underestimator = u, Event = "Negative shock", EventValue = ev,
+            Mean = mean(sub[[outcome]][rows]), N = sum(rows))
+        }
+      }
     }
-    tab_log <- aggregate(sub[[outcome]],
-                         by = list(Underestimator = sub$underestimator,
-                                   Logistical = sub$logistical_shock),
-                         FUN = function(x) c(mean = mean(x), n = length(x)))
-    for (i in seq_len(nrow(tab_log))) {
-      group_rows[[length(group_rows) + 1]] <- data.frame(
-        Sample = sname, Outcome = outcome,
-        Underestimator = tab_log$Underestimator[i],
-        Event = "Logistical change", EventValue = tab_log$Logistical[i],
-        Mean = tab_log$x[i, "mean"], N = tab_log$x[i, "n"])
+    for (ev in sort(unique(sub$logistical_shock))) {
+      for (u in sort(unique(sub$underestimator))) {
+        rows <- sub$underestimator == u & sub$logistical_shock == ev
+        if (sum(rows) > 0L) {
+          group_rows[[length(group_rows) + 1]] <- data.frame(
+            Sample = sname, Outcome = outcome,
+            Underestimator = u, Event = "Logistical change", EventValue = ev,
+            Mean = mean(sub[[outcome]][rows]), N = sum(rows))
+        }
+      }
     }
   }
 }

@@ -94,4 +94,4 @@ confirmatory.
   figures and small summaries are committed.
 - **R scope** follows the course labs (base R plus the dplyr/ggplot2/model
   constructs used there); necessary I/O and lookup helpers are flagged in each
-  script header. See `docs/decisions.md` D012.
+  script header. See `docs/decisions.md` D012 and D016.

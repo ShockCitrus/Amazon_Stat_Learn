@@ -24,7 +24,8 @@
 #           features_<year>.csv
 #
 # R scope note: base R + dplyr verbs seen in the course labs; `as.Date`,
-# `match`, `write.csv` are necessary I/O/lookup and outside the lab code.
+# `match`, `write.csv`, `sprintf` and `unclass` (extract factor loadings) are
+# necessary I/O/lookup/helper constructs outside the lab code.
 
 suppressPackageStartupMessages(library(dplyr))
 
@@ -49,7 +50,7 @@ items$cheap <- items$price < 15
 items$category_clean <- ifelse(items$Category == "", NA_character_, items$Category)
 names(items)[names(items) == "Survey ResponseID"] <- "customer_id"
 
-if (anyNA(items$price) || anyNA(items$quantity) || anyNA(items$order_date)) {
+if (any(is.na(items$price)) || any(is.na(items$quantity)) || any(is.na(items$order_date))) {
   stop("unparseable price, quantity or order date in item rows")
 }
 
@@ -103,11 +104,12 @@ feature_vars <- c("avg_spend_per_order", "items_per_order",
 cat(sprintf("year                  : %d\n", year))
 cat(sprintf("orders                : %s\n", format(nrow(orders), big.mark = ",")))
 cat(sprintf("customers             : %s\n", format(nrow(order_features), big.mark = ",")))
-cat(sprintf("missing features      : %s customers with any NA\n",
-            sum(!complete.cases(order_features[, feature_vars]))))
+complete_row <- rep(TRUE, nrow(order_features))
+for (v in feature_vars) complete_row <- complete_row & !is.na(order_features[[v]])
+cat(sprintf("missing features      : %s customers with any NA\n", sum(!complete_row)))
 
 # Complete rows for the factor analysis (sd is NA for one-item customers).
-features_complete <- order_features[complete.cases(order_features[, feature_vars]), ]
+features_complete <- order_features[complete_row, , drop = FALSE]
 X <- scale(as.matrix(features_complete[, feature_vars]))
 cat(sprintf("complete for FA       : %s\n", format(nrow(X), big.mark = ",")))
 cat("\nCorrelation matrix of features:\n")
@@ -135,8 +137,7 @@ fa_summary <- data.frame(
   factor = c(paste0("Factor", seq_along(var2)), paste0("Factor", seq_along(var3))),
   variance_explained = c(var2, var3)
 )
-fa_summary$cumulative <- ave(fa_summary$variance_explained, fa_summary$solution,
-                             FUN = cumsum)
+fa_summary$cumulative <- c(cumsum(var2), cumsum(var3))
 write.csv(fa_summary, sprintf("fa_summary_%d.csv", year), row.names = FALSE)
 cat("\nVariance explained by solution:\n")
 print(fa_summary)

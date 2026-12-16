@@ -22,7 +22,10 @@
 # Requires the local outputs of stages 01-03 for 2021 and 2022.
 #
 # R scope note: base R + dplyr/ggplot2 constructs from the course labs plus
-# necessary I/O/lookup/date helpers (as.Date, write.csv, match, png).
+# necessary helpers outside the labs: write.csv/png/dev.off output, as.Date/
+# format dates, match lookups, grepl/state.name/state.abb recodes,
+# cor(method = "spearman"), confint.default/pnorm multinomial summaries and
+# multinom(maxit = 300) convergence. See docs/decisions.md D012, D016.
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -57,9 +60,9 @@ names(items)[names(items) == "Survey ResponseID"] <- "id"
 
 home_key <- c(state.name, "District of Columbia")
 home_val <- c(state.abb, "DC")
-home <- home_val[match(cust[["Q-demos-state"]], home_key)]
-names(home) <- cust[["Survey ResponseID"]]
-items$home_state <- unname(home[items$id])
+home_state <- home_val[match(cust[["Q-demos-state"]], home_key)]
+names(home_state) <- cust[["Survey ResponseID"]]
+items$home_state <- as.character(home_state[items$id])
 items$other_state <- !is.na(items$home_state) &
   items[["Shipping Address State"]] != items$home_state
 
@@ -80,49 +83,52 @@ agg <- items %>%
     n_cat = length(unique(Category[!is.na(Category)])),
     repeat_row_share = 1 - n_asin / sum(!is.na(price)),
     bulk_row_share = mean(is_bulk, na.rm = TRUE),
-    gift_card_any = as.integer(any(is_gift_card)),
+    gift_card_any = as.integer(sum(is_gift_card) > 0),
     gift_card_spend_share = sum(spend[is_gift_card], na.rm = TRUE) / sum(spend, na.rm = TRUE),
     consumable_spend_share = sum(spend[consumable], na.rm = TRUE) / sum(spend, na.rm = TRUE),
     other_state_row_share = mean(other_state, na.rm = TRUE),
-    n_orders = length(unique(order_date)),
-    .groups = "drop"
+    n_orders = length(unique(order_date))
   ) %>%
   as.data.frame()
 
 asin_tot <- items %>%
   group_by(id, `ASIN/ISBN (Product Code)`) %>%
-  summarise(asin_spend = sum(spend, na.rm = TRUE), asin_rows = n(), .groups = "drop")
+  summarise(asin_spend = sum(spend, na.rm = TRUE), asin_rows = length(spend)) %>%
+  as.data.frame()
 asin_repeat <- asin_tot %>%
   group_by(id) %>%
-  summarise(repeat_asin_spend_share = sum(asin_spend[asin_rows > 1]) / sum(asin_spend),
-            .groups = "drop") %>%
+  summarise(repeat_asin_spend_share = sum(asin_spend[asin_rows > 1]) / sum(asin_spend)) %>%
   as.data.frame()
 
 cat_tot <- items %>%
   filter(!is.na(Category)) %>%
   group_by(id, Category) %>%
-  summarise(cs = sum(spend, na.rm = TRUE), .groups = "drop")
+  summarise(cs = sum(spend, na.rm = TRUE)) %>%
+  as.data.frame()
 cat_conc <- cat_tot %>%
   group_by(id) %>%
   summarise(cat_hhi = sum((cs / sum(cs))^2),
-            cat_entropy = -sum((cs / sum(cs)) * log(cs / sum(cs))),
-            .groups = "drop") %>%
+            cat_entropy = -sum((cs / sum(cs)) * log(cs / sum(cs)))) %>%
   as.data.frame()
 
-ord_dates <- items %>% distinct(id, order_date) %>% arrange(id, order_date)
+ord_dates <- unique(items[, c("id", "order_date"), drop = FALSE])
+ord_dates <- ord_dates[order(ord_dates$id, ord_dates$order_date), , drop = FALSE]
 gap_stats <- ord_dates %>%
   group_by(id) %>%
-  summarise(cv_gap = ifelse(n() > 2,
+  summarise(cv_gap = ifelse(length(order_date) > 2,
                             sd(as.numeric(diff(order_date))) / mean(as.numeric(diff(order_date))),
                             NA_real_),
-            active_months = length(unique(format(order_date, "%Y-%m"))),
-            .groups = "drop") %>%
+            active_months = length(unique(format(order_date, "%Y-%m")))) %>%
   as.data.frame()
 
-metrics <- agg %>%
-  left_join(asin_repeat, by = "id") %>%
-  left_join(cat_conc, by = "id") %>%
-  left_join(gap_stats, by = "id")
+join_by_id <- function(dat, other) {
+  idx <- match(dat$id, other$id)
+  for (v in setdiff(names(other), "id")) dat[[v]] <- other[[v]][idx]
+  dat
+}
+metrics <- join_by_id(agg, asin_repeat)
+metrics <- join_by_id(metrics, cat_conc)
+metrics <- join_by_id(metrics, gap_stats)
 
 m <- match(metrics$id, cust[["Survey ResponseID"]])
 f <- match(metrics$id, feat$customer_id)
@@ -149,8 +155,9 @@ metrics$diabetes <- ifelse(cust[["Q-personal-diabetes"]][m] == "Yes", 1, 0)
 metrics$wheelchair <- ifelse(cust[["Q-personal-wheelchair"]][m] == "Yes", 1, 0)
 
 # Direction of misreporting vs the three actual categories.
-b <- cut(metrics$orders_per_month, c(-Inf, 5, 10, Inf),
-         labels = c("<5", "5-10", ">10"), right = FALSE)
+b <- ifelse(metrics$orders_per_month < 5, "<5",
+            ifelse(metrics$orders_per_month < 10, "5-10", ">10"))
+b <- factor(b, levels = c("<5", "5-10", ">10"))
 rep_cat <- ifelse(metrics$reported_often == "Less than 5 times per month", "<5",
                   ifelse(metrics$reported_often == "5 - 10 times per month", "5-10", ">10"))
 lev <- c("<5", "5-10", ">10")
@@ -165,7 +172,7 @@ inc_map <- c("Less than $25,000" = 12500, "$25,000 - $49,999" = 37500,
              "$50,000 - $74,999" = 62500, "$75,000 - $99,999" = 87500,
              "$100,000 - $149,999" = 125000, "$150,000 or more" = 175000,
              "Prefer not to say" = NA)
-metrics$income_mid <- unname(inc_map[metrics$income])
+metrics$income_mid <- as.numeric(inc_map[metrics$income])
 metrics$spend_income_pct <- 100 * metrics$total_spend / metrics$income_mid
 metrics$cat_per_row <- metrics$n_cat / metrics$n_rows
 metrics$cat_entropy_per_row <- metrics$cat_entropy / log(metrics$n_rows)
@@ -177,17 +184,21 @@ write.csv(metrics, "explore_metrics_2021.csv", row.names = FALSE)
 # ---------------------------------------------------------------------------
 cat("\n=== 1. Calibration: reported category (rows) vs actual orders/month (cols), % ===\n")
 cal_table <- table(Reported = metrics$reported_often, Actual = b)
-print(round(100 * prop.table(cal_table, 1), 1))
+print(round(100 * cal_table / rowSums(cal_table), 1))
 cat("\nDirection of misreporting (% of customers):\n")
-print(round(100 * prop.table(table(metrics$direction)), 1))
+dir_table <- table(metrics$direction)
+print(round(100 * dir_table / sum(dir_table), 1))
 cat("\nMedian actual orders/month by reported category:\n")
-print(round(tapply(metrics$orders_per_month, metrics$reported_often, median), 2))
+print(round(sapply(split(metrics$orders_per_month, metrics$reported_often), median), 2))
 cat("Spearman correlation reported midpoint vs actual orders/month:",
     round(cor(metrics$orders_per_month, metrics$reported_mid, method = "spearman"), 3), "\n")
 cat("\nDirection by actual orders/month bin (%):\n")
-ob <- cut(metrics$orders_per_month, c(0, 5, 10, 20, Inf),
-          labels = c("<5", "5-10", "10-20", "20+"), right = FALSE)
-print(round(100 * prop.table(table(ob, metrics$direction), 1), 1))
+ob <- ifelse(metrics$orders_per_month < 5, "<5",
+             ifelse(metrics$orders_per_month < 10, "5-10",
+                    ifelse(metrics$orders_per_month < 20, "10-20", "20+")))
+ob <- factor(ob, levels = c("<5", "5-10", "10-20", "20+"))
+ob_table <- table(ob, metrics$direction)
+print(round(100 * ob_table / rowSums(ob_table), 1))
 
 # ---------------------------------------------------------------------------
 # 2. Who misreports? Logistic any-misreport + multinomial direction + lm ratio.
@@ -200,7 +211,8 @@ for (v in c("howmany", "hh_size", "age", "income", "education", "gender2")) {
 model_dat$inaccurate <- ifelse(model_dat$direction == "accurate", 0, 1)
 
 cat("\n=== 2a. Accuracy by number of account users ===\n")
-print(round(100 * prop.table(table(model_dat$howmany, model_dat$inaccurate), 1), 1))
+hm_table <- table(model_dat$howmany, model_dat$inaccurate)
+print(round(100 * hm_table / rowSums(hm_table), 1))
 
 fit_inacc <- glm(inaccurate ~ howmany + hh_size + age + income + education +
                    gender2 + factor1 + factor2 + negative_shock +
@@ -229,7 +241,7 @@ fit_ratio <- lm(log_ratio ~ howmany + hh_size + age + income + education +
                   logistical_shock + smoker + marijuana + alcohol,
                 data = model_dat)
 cat("\nContinuous log ratio lm: R2 =", round(summary(fit_ratio)$r.squared, 3),
-    "n =", nobs(fit_ratio), "\n")
+    "n =", length(residuals(fit_ratio)), "\n")
 co_r <- summary(fit_ratio)$coefficients
 print(round(co_r[co_r[, 4] < 0.10, c(1, 4)], 3))
 
@@ -238,20 +250,22 @@ print(round(co_r[co_r[, 4] < 0.10, c(1, 4)], 3))
 # ---------------------------------------------------------------------------
 cat("\n=== 3. Financial exposure by direction ===\n")
 cat("Median total spend / spend-income% by direction:\n")
-print(round(tapply(metrics$total_spend, metrics$direction, median), 0))
-print(round(tapply(metrics$spend_income_pct, metrics$direction, median, na.rm = TRUE), 2))
+print(round(sapply(split(metrics$total_spend, metrics$direction), median), 0))
+print(round(sapply(split(metrics$spend_income_pct, metrics$direction),
+                  median, na.rm = TRUE), 2))
 
 w <- metrics[metrics$n_orders >= 70 & metrics$n_orders <= 120, ]
 cat("\nTight volume window (70-120 orders/year), n by direction:\n")
 print(table(w$direction))
 cat("Median total spend and spend-income% in window:\n")
-print(round(tapply(w$total_spend, w$direction, median), 0))
-print(round(tapply(w$spend_income_pct, w$direction, median, na.rm = TRUE), 2))
+print(round(sapply(split(w$total_spend, w$direction), median), 0))
+print(round(sapply(split(w$spend_income_pct, w$direction),
+                  median, na.rm = TRUE), 2))
 w_model <- lm(log(spend_income_pct + 1) ~ log(n_orders) + income + age +
                 gender + direction, data = w)
 co_w <- summary(w_model)$coefficients
 cat("\nSpend-income% model in window (direction terms):\n")
-print(round(co_w[grep("direction", rownames(co_w)), ], 3))
+print(round(co_w[rownames(co_w) %in% c("directionover_report", "directionunder_report"), ], 3))
 
 # ---------------------------------------------------------------------------
 # 4. Routine vs impulse features, raw and within the same volume window.
@@ -261,11 +275,15 @@ basket_vars <- c("repeat_row_share", "repeat_asin_spend_share", "cat_per_row",
                  "gift_card_any", "consumable_spend_share",
                  "other_state_row_share", "cv_gap")
 cat("\n=== 4. Basket/routine features raw means by direction ===\n")
-raw_tab <- sapply(basket_vars, function(v) tapply(metrics[[v]], metrics$direction, mean, na.rm = TRUE))
+raw_tab <- sapply(basket_vars, function(v) {
+  sapply(split(metrics[[v]], metrics$direction), mean, na.rm = TRUE)
+})
 print(round(raw_tab, 3))
 
 cat("\nSame features in the tight volume window (70-120 orders), means:\n")
-win_tab <- sapply(basket_vars, function(v) tapply(w[[v]], w$direction, mean, na.rm = TRUE))
+win_tab <- sapply(basket_vars, function(v) {
+  sapply(split(w[[v]], w$direction), mean, na.rm = TRUE)
+})
 print(round(win_tab, 3))
 
 cat("\nOther-state shipping any: under-report OR controlling log rows + howmany:\n")
@@ -280,10 +298,16 @@ print(round(exp(cbind(OR = co_o[, 1], confint.default(g_other)))[
 # 5. Shocks / vulnerabilities as main effects.
 # ---------------------------------------------------------------------------
 cat("\n=== 5. Main effects of shocks and vulnerabilities ===\n")
-for (out in c("orders_per_month", "total_spend", "spend_income_pct")) {
-  fit <- lm(as.formula(paste(out, "~ negative_shock + logistical_shock + smoker +",
-                             "marijuana + alcohol + diabetes + wheelchair")),
-            data = metrics)
+shock_formulas <- list(
+  orders_per_month = orders_per_month ~ negative_shock + logistical_shock +
+    smoker + marijuana + alcohol + diabetes + wheelchair,
+  total_spend = total_spend ~ negative_shock + logistical_shock +
+    smoker + marijuana + alcohol + diabetes + wheelchair,
+  spend_income_pct = spend_income_pct ~ negative_shock + logistical_shock +
+    smoker + marijuana + alcohol + diabetes + wheelchair
+)
+for (out in names(shock_formulas)) {
+  fit <- lm(shock_formulas[[out]], data = metrics)
   co_s <- summary(fit)$coefficients
   cat("\n--", out, "R2 =", round(summary(fit)$r.squared, 3), "--\n")
   print(round(co_s[, c(1, 4)], 3))
@@ -296,12 +320,13 @@ i22 <- match(metrics$id, c2022[["Survey ResponseID"]])
 metrics$opm22 <- c2022$orders_per_month[i22]
 metrics$delta_opm <- metrics$opm22 - metrics$orders_per_month
 cat("\n=== 6a. 2021 -> 2022 median change in orders/month by 2021 shocks ===\n")
-print(round(tapply(metrics$delta_opm,
-                   list(NegativeShock = metrics$negative_shock,
-                        LogisticalShock = metrics$logistical_shock),
+print(round(sapply(split(metrics$delta_opm,
+                         list(NegativeShock = metrics$negative_shock,
+                              LogisticalShock = metrics$logistical_shock)),
                    median, na.rm = TRUE), 2))
 cat("By 2021 underestimator:\n")
-print(round(tapply(metrics$delta_opm, metrics$underestimator, median, na.rm = TRUE), 2))
+print(round(sapply(split(metrics$delta_opm, metrics$underestimator),
+                   median, na.rm = TRUE), 2))
 
 no21 <- survey[!survey[["Survey ResponseID"]] %in% cust[["Survey ResponseID"]], ]
 cat("\n=== 6b. Survey respondents without 2021 orders ===\n")
@@ -323,7 +348,8 @@ png("report/figures/explore_calibration_2021.png", width = 800, height = 500)
 print(p_cal)
 dev.off()
 
-acc_hm <- as.data.frame(prop.table(table(howmany = model_dat$howmany, inaccurate = model_dat$inaccurate), 1))
+acc_table <- table(howmany = model_dat$howmany, inaccurate = model_dat$inaccurate)
+acc_hm <- as.data.frame(acc_table / rowSums(acc_table))
 names(acc_hm) <- c("howmany", "inaccurate", "share")
 acc_hm$inaccurate <- factor(acc_hm$inaccurate, levels = c(0, 1),
                             labels = c("Accurate", "Inaccurate"))

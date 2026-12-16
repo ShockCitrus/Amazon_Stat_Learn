@@ -366,10 +366,10 @@ timing remain uncertain. Full models were not re-run on 2022 (agreed scope).
   negative-shock cell has only 6 customers, so those estimates are indicative
   only.
 - R code follows the course scope (base R + dplyr/ggplot2 constructs from the
-  labs; no `data.table` in new analysis scripts). Necessary I/O/lookup helpers
-  outside the lab code (`as.Date`, `write.csv`, `match`, `png`) are flagged in
-  the scripts and in `docs/decisions.md`; stage 01 keeps its existing
-  `data.table` read/join/write style (D004, D012).
+  labs; no `data.table` anywhere). Necessary I/O/lookup/date helpers outside
+  the lab code (`write.csv`, `match`, `as.Date`/`format`, `grepl`, `png`) and
+  the few extra summary helpers are flagged in the scripts and in
+  `docs/decisions.md` (D012, D016).
 
 ## 9. From underestimation to miscalibration: why the question changes
 
@@ -594,15 +594,17 @@ definitions that drive the main results.
 ## A.1 Defining orders and `underestimator` (`01_build_dataset.R`)
 
 ```r
-customers[, orders_per_month := n_orders / 12]
+customers$orders_per_month <- customers$n_orders / 12
 
 reported_often <- customers[["Q-amazon-use-how-oft"]]
 upper_map <- c("Less than 5 times per month" = 5,
                "5 - 10 times per month"      = 10,
                "More than 10 times per month" = NA_real_)
-customers[, reported_upper := unname(upper_map[reported_often])]
-customers[, underestimator := ifelse(is.na(reported_upper), NA_integer_,
-                                     as.integer(orders_per_month > reported_upper))]
+customers$reported_often <- reported_often
+customers$reported_upper <- as.numeric(upper_map[reported_often])
+customers$underestimator <- ifelse(is.na(customers$reported_upper), NA_integer_,
+                                   as.integer(customers$orders_per_month >
+                                              customers$reported_upper))
 ```
 
 ## A.2 Stratified split and models (`04_classification.R`)
@@ -642,8 +644,9 @@ dat$overspending <- residuals(expected_fit)
 ## A.4 Direction of misreporting (`07_explore.R`)
 
 ```r
-b <- cut(metrics$orders_per_month, c(-Inf, 5, 10, Inf),
-         labels = c("<5", "5-10", ">10"), right = FALSE)
+b <- ifelse(metrics$orders_per_month < 5, "<5",
+            ifelse(metrics$orders_per_month < 10, "5-10", ">10"))
+b <- factor(b, levels = c("<5", "5-10", ">10"))
 rep_cat <- ifelse(metrics$reported_often == "Less than 5 times per month", "<5",
                   ifelse(metrics$reported_often == "5 - 10 times per month", "5-10", ">10"))
 lev <- c("<5", "5-10", ">10")

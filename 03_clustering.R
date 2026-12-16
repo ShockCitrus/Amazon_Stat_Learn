@@ -18,7 +18,8 @@
 # Defaults: 2021, features_<year>.csv, customers_<year>.csv, clusters_<year>.csv
 #
 # R scope note: base R + cluster package constructs from the course labs;
-# writing figures/output with png()/write.csv() is necessary I/O, not lab code.
+# `match`, `write.csv`, `png`/`dev.off` and `sprintf` are necessary lookup/I/O
+# helpers, not lab code.
 
 suppressPackageStartupMessages(library(cluster))
 
@@ -44,13 +45,15 @@ feature_vars <- c("avg_spend_per_order", "items_per_order",
 
 # Attach customer-level indicators by id (match is base R, outside lab code).
 idx <- match(features$customer_id, customers[["Survey ResponseID"]])
-if (anyNA(idx)) stop("features and customers files do not share customer ids")
+if (any(is.na(idx))) stop("features and customers files do not share customer ids")
 features$underestimator <- customers$underestimator[idx]
 features$solo_account <- customers$solo_account[idx]
 features$solo_household <- customers$solo_household[idx]
 
 # Complete rows only (sd_item_price is NA for single-item customers).
-clust_data <- features[complete.cases(features[, feature_vars]), ]
+complete_row <- rep(TRUE, nrow(features))
+for (v in feature_vars) complete_row <- complete_row & !is.na(features[[v]])
+clust_data <- features[complete_row, , drop = FALSE]
 X_scaled <- scale(as.matrix(clust_data[, feature_vars]))
 cat(sprintf("year                  : %d\n", year))
 cat(sprintf("customers clustered   : %s of %s (complete features)\n",
@@ -94,8 +97,12 @@ cat("\nCluster sizes:\n")
 print(km3$size)
 
 # Cluster profiles in original units.
-profiles <- aggregate(clust_data[, feature_vars],
-                      by = list(cluster = km3$cluster), FUN = mean)
+cluster_levels <- sort(unique(km3$cluster))
+profile_rows <- lapply(cluster_levels, function(cl) {
+  sapply(clust_data[clust_data$cluster == cl, feature_vars, drop = FALSE], mean)
+})
+profiles <- data.frame(cluster = cluster_levels, do.call(rbind, profile_rows),
+                       row.names = NULL)
 profiles$n <- as.numeric(table(km3$cluster)[as.character(profiles$cluster)])
 cat("\nCluster profiles (original units):\n")
 print(round(profiles[, -1], 2))
@@ -108,7 +115,7 @@ share_ci <- function(x, B = 2000) {
   set.seed(124)
   boot <- replicate(B, mean(sample(x, size = length(x), replace = TRUE)))
   ci <- quantile(boot, c(0.025, 0.975))
-  c(Share = mean(x), Lower = unname(ci[1]), Upper = unname(ci[2]), N = length(x))
+  c(Share = mean(x), Lower = ci[[1]], Upper = ci[[2]], N = length(x))
 }
 
 samples <- list(
@@ -153,21 +160,8 @@ plot(1:8, wcss, type = "b", pch = 19, xlab = "Number of clusters K",
 dev.off()
 
 sil_km3 <- silhouette(km3$cluster, d)
-sil_df <- data.frame(cluster = sil_km3[, "cluster"],
-                     width = sil_km3[, "sil_width"])
-sil_df <- sil_df[order(sil_df$cluster, -sil_df$width), ]
-sil_df$index <- seq_len(nrow(sil_df))
-sil_cols <- c("grey35", "grey55", "grey75")[sil_df$cluster]
 png(sprintf("report/figures/silhouette_%d.png", year), width = 800, height = 500)
-plot(sil_df$index, sil_df$width, type = "h", col = sil_cols, lwd = 1,
-     xlab = "Customers (sorted within cluster)", ylab = "Silhouette width",
-     main = "Silhouette plot: K-means (K = 3)", ylim = c(-0.2, 1))
-abline(h = mean(sil_df$width), lty = 2, col = "red")
-abline(h = 0, col = "grey70")
-legend("bottomright", legend = c(paste("Cluster", 1:3),
-                                 sprintf("Average = %.3f", mean(sil_df$width))),
-       col = c("grey35", "grey55", "grey75", "red"),
-       lty = c(1, 1, 1, 2), lwd = c(2, 2, 2, 1), bty = "n")
+plot(sil_km3, main = "Silhouette plot: K-means (K = 3)", col = "grey20")
 dev.off()
 
 pca_display <- prcomp(X_scaled)

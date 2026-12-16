@@ -6,17 +6,14 @@
 # Purchases are one row per item (many per customer); the survey is one row per
 # customer, so we left-join survey answers onto every purchase row.
 #
-# Equivalent to merge_datasets.py. Reads with utils::read.csv (base R), which
-# unescapes standard CSV quoting correctly; joins and writes with data.table.
-#
-# Note: data.table::fread in this environment does not unescape doubled quotes
-# inside quoted fields (e.g. `8"" HD` stays as two quote characters), which
-# corrupts product titles, so fread is deliberately not used for reading here.
+# Reads with base read.csv (which unescapes standard CSV quoting correctly),
+# joins with base R `match` (necessary lookup helper outside the course labs)
+# and writes with write.csv/sprintf. No data.table: `fread` corrupts quoted
+# product titles in the tested version (1.18.6.1), and data.table is outside
+# the course scope (docs/decisions.md D004, D016).
 #
 # Usage:
 #   Rscript merge_datasets.R [purchases.csv] [survey.csv] [output.csv]
-
-suppressPackageStartupMessages(library(data.table))
 
 args <- commandArgs(trailingOnly = TRUE)
 purchases_path <- if (length(args) >= 1) args[1] else "amazon-purchases.csv"
@@ -27,9 +24,8 @@ KEY <- "Survey ResponseID"
 read_raw <- function(path) {
   # Read everything as character so nothing is silently coerced, and keep
   # empty fields as "" (na.strings = character(0)) to match the Python output.
-  as.data.table(read.csv(path, check.names = FALSE, colClasses = "character",
-                         na.strings = character(0), comment.char = "",
-                         encoding = "UTF-8"))
+  read.csv(path, check.names = FALSE, colClasses = "character",
+           na.strings = character(0), comment.char = "", encoding = "UTF-8")
 }
 
 purchases <- read_raw(purchases_path)
@@ -38,25 +34,30 @@ survey    <- read_raw(survey_path)
 if (!KEY %in% names(purchases)) stop("Purchases file is missing the key column")
 if (!KEY %in% names(survey))    stop("Survey file is missing the key column")
 
-if (anyDuplicated(survey[[KEY]])) {
+if (length(unique(survey[[KEY]])) < length(survey[[KEY]])) {
   warning("duplicate survey ids found; keeping the first row per customer")
-  survey <- unique(survey, by = KEY)
+  survey <- survey[match(unique(survey[[KEY]]), survey[[KEY]]), , drop = FALSE]
 }
 
-# x[y] is a left join that keeps y's (purchases) row order.
-merged <- survey[purchases, on = KEY]
-
-# Put purchase columns first, then the survey answers (same as Python output).
+# Left join keeping the purchases' row order: look up each purchase's survey
+# row by customer id and append the survey answer columns.
+n_purchase_customers <- length(unique(purchases[[KEY]]))
+n_survey_rows <- nrow(survey)
 survey_cols <- setdiff(names(survey), KEY)
-setcolorder(merged, c(names(purchases), survey_cols))
+idx <- match(purchases[[KEY]], survey[[KEY]])
+merged <- purchases
+for (col in survey_cols) {
+  merged[[col]] <- survey[[col]][idx]
+}
 
-unmatched_ids  <- unique(purchases[[KEY]][!purchases[[KEY]] %in% survey[[KEY]]])
-unmatched_rows <- sum(!purchases[[KEY]] %in% survey[[KEY]])
+unmatched_ids  <- unique(merged[[KEY]][is.na(idx)])
+unmatched_rows <- sum(is.na(idx))
 cat(sprintf("purchase rows written  : %s\n", format(nrow(merged), big.mark = ",")))
-cat(sprintf("survey rows available  : %s\n", format(nrow(survey),  big.mark = ",")))
-cat(sprintf("customers matched      : %s\n", format(uniqueN(purchases[[KEY]]), big.mark = ",")))
+cat(sprintf("survey rows available  : %s\n", format(n_survey_rows,  big.mark = ",")))
+cat(sprintf("customers matched      : %s\n", format(n_purchase_customers, big.mark = ",")))
 cat(sprintf("unmatched customers    : %s\n", format(length(unmatched_ids), big.mark = ",")))
 cat(sprintf("unmatched purchase rows: %s\n", format(unmatched_rows, big.mark = ",")))
-cat(sprintf("output                 : %s (%d survey columns added)\n", output_path, length(survey_cols)))
+cat(sprintf("output                 : %s (%d survey columns added)\n",
+            output_path, length(survey_cols)))
 
-fwrite(merged, output_path)
+write.csv(merged, output_path, row.names = FALSE)
