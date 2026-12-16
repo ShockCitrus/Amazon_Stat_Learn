@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Stage 05: spend per order and overspending regressions.
+# Part I (proposal, confirmatory) — Stage 05: spend per order and overspending
+# regressions.
 #
 # Proposal: check whether losing track of orders (underestimator = 1) connects
 # to financial overspending. Raw annual spend would leak order volume, so we

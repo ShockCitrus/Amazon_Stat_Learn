@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Stage 01: build the analysis base datasets for one calendar year.
+# Part I (proposal, confirmatory) — Stage 01: build the analysis base datasets
+# for one calendar year.
 #
 # The proposal restricts each customer to a single year of transactions (2021,
 # post-COVID buying behaviour), because the full table is too large. This script

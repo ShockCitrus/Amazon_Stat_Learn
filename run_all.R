@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Run the whole pipeline in order from the repository root.
+# Run the Part I (proposal, confirmatory) pipeline in order from the repository
+# root. Part II is exploratory and is run separately with `Rscript 07_explore.R`.
 #
 # Usage:
 #   Rscript run_all.R
@@ -21,4 +22,4 @@ run_stage("04_classification.R", "2021")
 run_stage("05_regression.R", "2021")
 run_stage("01_build_dataset.R", "2022")
 run_stage("06_robustness.R")
-cat("\nPipeline finished.\n")
+cat("\nPart I pipeline finished. For the exploratory Part II, run: Rscript 07_explore.R\n")

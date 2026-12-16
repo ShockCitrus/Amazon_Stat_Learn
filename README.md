@@ -7,44 +7,70 @@ survey. The full project proposal is in [`docs/proposal.pdf`](docs/proposal.pdf)
 
 Why does **actual** order frequency (derived from transaction data) differ from
 the **self-reported** frequency in `Q-amazon-use-how-oft`? Two non-exclusive
-hypotheses:1. **Shared accounts / households** — orders are placed by other people, or
+hypotheses:
+
+1. **Shared accounts / households** — orders are placed by other people, or
    through household routines (also memory bias, subscriptions).
 2. **Unmonitored / impulsive buying** — fragmented, low-ticket, high-variety
    purchases consistent with mood regulation, predicted by buying style,
    negative life shocks and co-occurring vulnerabilities.
 
-## Pipeline
+## How the code is organised
+
+The scripts are numbered in execution order and split into two parts. Every
+script states its part in its header. See
+[`docs/script-map.md`](docs/script-map.md) for what each script does, its
+inputs/outputs and how they fit together.
+
+- **Part I — original proposal (confirmatory):** stages `01`-`06`, wired into
+  `run_all.R`. This is the analysis described in `docs/proposal.pdf`.
+- **Part II — exploratory reframing:** stage `07`, run separately. It asks why
+  the binary `underestimator` question was too narrow (calibration direction,
+  reporting bias, routine buying) and is explicitly exploratory.
+- **Shared preparation:** `merge_datasets.R` (used by both parts).
+- **Reporting:** the sources and build script under `report/`.
+
+### Part I — original proposal (confirmatory)
 
 | Stage | Script | Status |
 |---|---|---|
-| Merge purchases with survey (item level, all years) | `merge_datasets.R` | done |
-| Filter transactions to 2021 and join survey | `01_build_dataset.R` | done |
-| Customer-level aggregation, `underestimator`, analysis subsets | `01_build_dataset.R` | done |
+| Merge purchases with survey (item level, all years) | `merge_datasets.R` (shared) | done |
+| Filter transactions to one year, join survey, customer aggregation, `underestimator`, subsets | `01_build_dataset.R` | done |
 | Per-order features, factor analysis | `02_features.R` | done |
 | K-means buying-style profiles | `03_clustering.R` | done |
 | Logistic regression / tree / random forest for `underestimator` | `04_classification.R` | done |
 | Spend-per-order and overspending regression | `05_regression.R` | done |
 | 2022 order-rate robustness check | `06_robustness.R` | done |
-| Report (English, figures + results) | `report/report.md` | done |
-| Exploratory calibration / reporting-bias follow-up | `07_explore.R`, `report/explore.md` | done |
-| Integrated final report (PDF) | `report/final_report.md`, `report/report.pdf` | done |
+| Orchestrate Part I end to end | `run_all.R` | done |
+| Part I report | `report/report.md` | done |
 
-Analysis dataset plan: keep 2021 transactions only, group item rows by
-customer and `Order Date` to obtain real orders, then attach survey answers and
-build the subsets (full sample, solo account, solo account and solo household).
+### Part II — exploratory reframing
 
-`merge_datasets.R` is the initial full-history, item-level merge.
-`01_build_dataset.R` filters the purchases to the analysis year (2021 by
+| Stage | Script | Status |
+|---|---|---|
+| Calibration direction, reporting bias, financial exposure, routine buying | `07_explore.R` | done |
+| Part II report source | `report/explore.md` | done |
+
+### Final report
+
+| Deliverable | Source | Status |
+|---|---|---|
+| Integrated two-part PDF report | `report/final_report.md` → `report/report.pdf` | done |
+
+`merge_datasets.R` is the initial full-history, item-level merge, used by both
+parts. `01_build_dataset.R` filters the purchases to the analysis year (2021 by
 default; 2022 can be generated for the robustness check), joins the survey
 answers and builds the customer-level table (`customers_<year>.csv`) with the
 actual order frequency, `underestimator` and the three analysis subset flags.
 Stages `02`-`06` build the per-order features and factor scores, k-means
 profiles, classification models, spend/overspending regressions and the 2022
-order-rate robustness check. The results and conclusions are in
-[`report/report.md`](report/report.md); the exploratory follow-up on direction
-of misreporting, financial exposure and routine buying is in
-[`report/explore.md`](report/explore.md). The integrated, presentation-ready
-report (two parts, figures, tables, code excerpts and reproducibility notes) is
+order-rate robustness check; `run_all.R` runs them in order. The Part I results
+and conclusions are in [`report/report.md`](report/report.md).
+
+`07_explore.R` is the Part II exploratory follow-up on the direction of
+misreporting, financial exposure and routine buying; it is not part of
+`run_all.R` and its results are in [`report/explore.md`](report/explore.md).
+The final deliverable is the integrated two-part PDF
 [`report/report.pdf`](report/report.pdf), built from
 [`report/final_report.md`](report/final_report.md). Figures are in
 `report/figures/`.
@@ -72,11 +98,19 @@ strips trailing whitespace, which corrupts product titles.
 ## Reproducing the datasets
 
 ```r
+# Shared preparation
 Rscript merge_datasets.R       # full-history item-level merge -> amazon_merged.csv
-Rscript run_all.R              # full pipeline: 01-06 for 2021 + 2022 check
+
+# Part I (original proposal, confirmatory)
+Rscript run_all.R              # 01-05 for 2021, 01 for 2022, then 06
+# or individually:
 Rscript 01_build_dataset.R     # 2021 analysis base -> amazon_2021.csv, customers_2021.csv
 Rscript 01_build_dataset.R 2022  # robustness year -> amazon_2022.csv, customers_2022.csv
-Rscript 07_explore.R           # exploratory follow-up (requires 01-03 outputs + 2022)
+
+# Part II (exploratory, not in run_all.R)
+Rscript 07_explore.R           # requires the 01-03 outputs for 2021 and 2022
+
+# Reporting
 ./report/build_pdf.sh          # rebuild report/report.pdf (needs pandoc + XeLaTeX)
 ```
 

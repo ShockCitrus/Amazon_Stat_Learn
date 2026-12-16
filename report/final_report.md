@@ -659,12 +659,18 @@ metrics$direction <- factor(ifelse(diff_cat == 0, "accurate",
 
 # Appendix B — Reproducibility
 
+The scripts are numbered in execution order and split into two parts. Stages
+`01`-`06` are **Part I** (the original proposal, confirmatory) and are
+orchestrated by `run_all.R`; stage `07` is **Part II** (exploratory) and is run
+separately. `docs/script-map.md` documents each script, its inputs and outputs
+and how the stages fit together.
+
 The scripts expect the local `survey.csv` and `amazon-purchases.csv` files in the
 repository root. Generated CSVs are gitignored and are not committed.
 
 ```r
-Rscript run_all.R               # stages 01-06 for 2021 plus the 2022 check
-Rscript 07_explore.R            # exploratory follow-up (requires 01-03 outputs)
+Rscript run_all.R               # Part I: stages 01-06 for 2021 plus the 2022 check
+Rscript 07_explore.R            # Part II: exploratory follow-up (requires 01-03 outputs)
 ```
 
 Seeds: `set.seed(16487)` for clustering and train/test splits, `set.seed(124)`

@@ -1,6 +1,7 @@
 #!/usr/bin/env Rscript
-# Stage 07 (exploratory): alternative questions on calibration, spending and
-# reporting bias. This script is exploratory and does not replace stages 02-05.
+# Part II (exploratory, not in the original proposal) — Stage 07: alternative
+# questions on calibration, spending and reporting bias. This script does not
+# replace stages 02-05.
 #
 # Questions explored:
 #   1. Direction of misreporting: over-report / accurate / under-report against

@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Stage 03: k-means buying-style profiles and the underestimator link.
+# Part I (proposal, confirmatory) — Stage 03: k-means buying-style profiles and
+# the underestimator link.
 #
 # Following the proposal, we cluster customers on the standardised per-order
 # features from stage 02 (no total-volume variables, so no order-count leak):

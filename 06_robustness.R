@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Stage 06: 2022 robustness check of order rates and underestimator prevalence.
+# Part I (proposal, confirmatory) — Stage 06: 2022 robustness check of order
+# rates and underestimator prevalence.
 #
 # The proposal asks to check 2022 order rates "just in case habits changed in
 # between". The survey has no timestamp (docs/decisions.md D007), so we cannot

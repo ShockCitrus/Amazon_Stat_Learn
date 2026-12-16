@@ -162,3 +162,19 @@ XeLaTeX.
 *Why:* Diego preferred not to discard the proposal work, but also wanted the
 more informative questions to be visible. A single two-part report keeps the
 narrative coherent and makes the exploratory status of Part II explicit.
+
+## D015 — Part I / Part II split is documented, scripts stay flat
+
+The repository keeps one flat set of numbered R scripts in the project root;
+numbering remains the execution order. The two-part structure is documented
+instead of encoded in directories: each script header starts with
+`Part I (proposal, confirmatory)` for `01`-`06` or `Part II (exploratory, not
+in the original proposal)` for `07`, `run_all.R` runs only Part I, and
+`docs/script-map.md` explains every script, its inputs/outputs and the data
+flow. `README.md` lists Part I, Part II and reporting separately and links to
+the map.
+
+*Why:* moving scripts into `R/part1` and `R/part2` would break the documented
+`Rscript 01_build_dataset.R` commands, `run_all.R` and the report appendix for
+no analytical gain. Header labels plus a script map make the distinction
+explicit without a disruptive restructure.

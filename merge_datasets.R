@@ -1,4 +1,5 @@
 #!/usr/bin/env Rscript
+# Shared data preparation (used by both Part I and Part II).
 # Merge the Amazon purchases and survey datasets on customer id.
 #
 # Key: purchases "Survey ResponseID" == survey "Survey ResponseID".

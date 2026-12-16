@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Stage 02: per-order features and factor analysis.
+# Part I (proposal, confirmatory) — Stage 02: per-order features and factor
+# analysis.
 #
 # The proposal warns against using total annual spend or total categories as
 # features because they grow mechanically with the number of orders and would

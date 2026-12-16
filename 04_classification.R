@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Stage 04: classification models for the underestimator variable.
+# Part I (proposal, confirmatory) — Stage 04: classification models for the
+# underestimator variable.
 #
 # Proposal:
 #   1. Baseline logistic regression with household / structural variables and
