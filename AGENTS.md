@@ -10,22 +10,35 @@ check. Full proposal: `docs/proposal.pdf`.
 | Stage | Script | Status |
 |---|---|---|
 | Full-history item-level merge | `merge_datasets.R` | done |
-| Filter to 2021 and join survey | `01_build_dataset.R` | done |
-| Customer-level aggregation, `underestimator`, subsets | `01_build_dataset.R` (extend) | next |
-| Per-order features, factor analysis, k-means | `02_features.R`, `03_clustering.R` | planned |
-| Classification for `underestimator` | `04_classification.R` | planned |
-| Regression for spend per order / overspending | `05_regression.R` | planned |
+| Filter to one year, join survey, customer aggregation, `underestimator`, subsets | `01_build_dataset.R` | done |
+| Per-order features and factor analysis | `02_features.R` | done |
+| K-means buying-style profiles | `03_clustering.R` | done |
+| Classification for `underestimator` | `04_classification.R` | done |
+| Regression for spend per order / overspending | `05_regression.R` | done |
+| 2022 order-rate robustness check | `06_robustness.R` | done |
+| Exploratory calibration / reporting-bias analysis (Part II, separate) | `07_explore.R` | done |
+| Integrated two-part report | `report/final_report.md` → `report/report.pdf` | done |
 
+`run_all.R` runs Part I (`01`-`05` for 2021, `01` for 2022, then `06`).
 `README.md` has the data description and research question; `CONTRIBUTING.md`
-and `docs/team-workflow.md` have workflow details.
+and `docs/team-workflow.md` have workflow details; `docs/script-map.md` maps
+every script to its inputs, outputs and Part I/Part II role.
 
 ## Key commands
 
 ```r
 # from the repository root; requires local survey.csv and amazon-purchases.csv
 Rscript merge_datasets.R        # -> amazon_merged.csv (full history, item level)
-Rscript 01_build_dataset.R      # -> amazon_2021.csv (default year 2021)
-Rscript 01_build_dataset.R 2022 # robustness year -> amazon_2022.csv
+Rscript run_all.R               # Part I: 01-05 for 2021, 01 for 2022, then 06
+Rscript 07_explore.R            # Part II: needs the 01-03 outputs for both years
+
+# individual stages
+Rscript 01_build_dataset.R      # -> amazon_2021.csv, customers_2021.csv
+Rscript 01_build_dataset.R 2022 # robustness year -> amazon_2022.csv, customers_2022.csv
+```
+
+```sh
+./report/build_pdf.sh           # rebuild report/report.pdf (pandoc + XeLaTeX)
 ```
 
 Input data and generated CSVs are local only and gitignored.
@@ -35,6 +48,11 @@ Input data and generated CSVs are local only and gitignored.
 - Read CSVs with base `read.csv()` or `readr::read_csv()`. **Never use
   `data.table::fread()`**: in the tested version (1.18.6.1) it corrupts quoted
   product titles (fails to unescape doubled quotes, strips trailing whitespace).
+- Keep analysis code in the course-lab R scope (base R plus the dplyr/ggplot2/
+  modelling constructs used in the labs). **No `data.table` in the pipeline**
+  (D016); joins use base `match()` and outputs use `write.csv()`. Necessary
+  helpers outside the labs are flagged in each script header and in
+  `docs/decisions.md` (D012, D016).
 - Never commit CSV or generated data to git — code only (small derived
   summaries only if truly needed).
 - One numbered script per analysis stage; set `set.seed(...)` for anything
@@ -56,6 +74,9 @@ Input data and generated CSVs are local only and gitignored.
   committed with the related change.
 - **Transient/personal progress** (where we are, next action, open questions)
   stays in `.opencode/local/state.md` — never commit it.
+- **Session handoffs** that are useful to the team go in `docs/handoffs/`
+  (committed). Latest: `docs/handoffs/2026-12-16-course-scope-refactor.md`
+  summarises the course-scope refactor, its validation and the next decision.
 - The `resume` skill reconstructs context at session start. **When the user says
   "checkpoint", run the `checkpoint` procedure**: update `state.md` and record
   any durable decisions, at a natural stopping point.
