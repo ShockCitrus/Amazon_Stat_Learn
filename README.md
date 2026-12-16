@@ -27,6 +27,7 @@ hypotheses:1. **Shared accounts / households** — orders are placed by other pe
 | 2022 order-rate robustness check | `06_robustness.R` | done |
 | Report (English, figures + results) | `report/report.md` | done |
 | Exploratory calibration / reporting-bias follow-up | `07_explore.R`, `report/explore.md` | done |
+| Integrated final report (PDF) | `report/final_report.md`, `report/report.pdf` | done |
 
 Analysis dataset plan: keep 2021 transactions only, group item rows by
 customer and `Order Date` to obtain real orders, then attach survey answers and
@@ -42,7 +43,11 @@ profiles, classification models, spend/overspending regressions and the 2022
 order-rate robustness check. The results and conclusions are in
 [`report/report.md`](report/report.md); the exploratory follow-up on direction
 of misreporting, financial exposure and routine buying is in
-[`report/explore.md`](report/explore.md). Figures are in `report/figures/`.
+[`report/explore.md`](report/explore.md). The integrated, presentation-ready
+report (two parts, figures, tables, code excerpts and reproducibility notes) is
+[`report/report.pdf`](report/report.pdf), built from
+[`report/final_report.md`](report/final_report.md). Figures are in
+`report/figures/`.
 
 ## Data
 
@@ -72,6 +77,7 @@ Rscript run_all.R              # full pipeline: 01-06 for 2021 + 2022 check
 Rscript 01_build_dataset.R     # 2021 analysis base -> amazon_2021.csv, customers_2021.csv
 Rscript 01_build_dataset.R 2022  # robustness year -> amazon_2022.csv, customers_2022.csv
 Rscript 07_explore.R           # exploratory follow-up (requires 01-03 outputs + 2022)
+./report/build_pdf.sh          # rebuild report/report.pdf (needs pandoc + XeLaTeX)
 ```
 
 ## Workflow

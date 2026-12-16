@@ -82,15 +82,18 @@ further weak factor (total 89.7%) that mostly splits `pct_cheap_items`, so the
 
 K-means on the standardised per-order features (K = 3; `nstart = 50`,
 `set.seed(16487)`). The elbow plot bends around K = 3 and the mean silhouette
-width is 0.488 (K = 2), **0.468 (K = 3)**, 0.299 (K = 4), 0.295 (K = 5), 0.268
+width is 0.488 (K = 2), **0.477 (K = 3)**, 0.299 (K = 4), 0.295 (K = 5), 0.268
 (K = 6); K = 3 is close to the maximum and gives three interpretable profiles
 (4,777 customers clustered):
 
-| Cluster | Profile | n | Spend/order | Items/order | Cat./order | Avg price | SD price | % cheap |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| 1 | High-variety, low-price baskets | 522 | 86.64 | 4.72 | 3.67 | 18.54 | 25.61 | 0.63 |
-| 2 | High-ticket / premium orders | 258 | 145.96 | 1.99 | 1.68 | 73.91 | 141.60 | 0.30 |
-| 3 | Small low-ticket orders (mass) | 3,997 | 47.81 | 1.95 | 1.67 | 23.86 | 28.70 | 0.50 |
+| Feature | Cluster 1: high-variety cheap (n=522) | Cluster 2: high-ticket (n=258) | Cluster 3: small low-ticket (n=3,997) |
+|:--------------------------|------:|------:|------:|
+| Spend per order (\$) | 86.64 | 145.96 | 47.81 |
+| Items per order | 4.72 | 1.99 | 1.95 |
+| Categories per order | 3.67 | 1.68 | 1.67 |
+| Average item price (\$) | 18.54 | 73.91 | 23.86 |
+| SD item price (\$) | 25.61 | 141.60 | 28.70 |
+| Cheap item share (<\$15) | 0.63 | 0.30 | 0.50 |
 
 **Underestimator share by cluster** (bootstrap 95% percentile CIs, B = 2,000):
 

@@ -72,6 +72,7 @@ sil_width <- numeric(5)
 k_compare <- 2:6
 set.seed(16487)
 for (j in seq_along(k_compare)) {
+  set.seed(16487)  # same starting point for each K, so K = 3 matches the final fit
   fit_k <- kmeans(X_scaled, centers = k_compare[j], nstart = 50)
   sil_k <- silhouette(fit_k$cluster, d)
   sil_width[j] <- mean(sil_k[, "sil_width"])
@@ -151,8 +152,21 @@ plot(1:8, wcss, type = "b", pch = 19, xlab = "Number of clusters K",
 dev.off()
 
 sil_km3 <- silhouette(km3$cluster, d)
+sil_df <- data.frame(cluster = sil_km3[, "cluster"],
+                     width = sil_km3[, "sil_width"])
+sil_df <- sil_df[order(sil_df$cluster, -sil_df$width), ]
+sil_df$index <- seq_len(nrow(sil_df))
+sil_cols <- c("grey35", "grey55", "grey75")[sil_df$cluster]
 png(sprintf("report/figures/silhouette_%d.png", year), width = 800, height = 500)
-plot(sil_km3, main = "Silhouette plot: K-means (K = 3)", col = "grey20")
+plot(sil_df$index, sil_df$width, type = "h", col = sil_cols, lwd = 1,
+     xlab = "Customers (sorted within cluster)", ylab = "Silhouette width",
+     main = "Silhouette plot: K-means (K = 3)", ylim = c(-0.2, 1))
+abline(h = mean(sil_df$width), lty = 2, col = "red")
+abline(h = 0, col = "grey70")
+legend("bottomright", legend = c(paste("Cluster", 1:3),
+                                 sprintf("Average = %.3f", mean(sil_df$width))),
+       col = c("grey35", "grey55", "grey75", "red"),
+       lty = c(1, 1, 1, 2), lwd = c(2, 2, 2, 1), bty = "n")
 dev.off()
 
 pca_display <- prcomp(X_scaled)

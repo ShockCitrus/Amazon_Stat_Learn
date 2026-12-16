@@ -147,3 +147,18 @@ changes.
 for an exploratory branch to check whether the question framing missed stronger
 patterns. `07_explore.R` is exploratory and not wired into `run_all.R`; the
 main pipeline and report remain as committed on `diego_prov`.
+
+## D014 — Final report is one integrated PDF with two parts
+
+The final deliverable is `report/report.pdf`, built from
+`report/final_report.md`. It keeps the original proposal as **Part I**
+(confirmatory) and the exploratory calibration analysis as **Part II**, with a
+short bridge explaining the measurement limitations and a separate general
+conclusions section. Detailed source notes remain in `report/report.md` and
+`report/explore.md`. The PDF includes figures, tables, code excerpts and a
+reproducibility appendix; `report/build_pdf.sh` rebuilds it with pandoc and
+XeLaTeX.
+
+*Why:* Diego preferred not to discard the proposal work, but also wanted the
+more informative questions to be visible. A single two-part report keeps the
+narrative coherent and makes the exploratory status of Part II explicit.
