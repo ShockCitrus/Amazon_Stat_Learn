@@ -12,9 +12,9 @@ PANDOC="${PANDOC:-pandoc}"
   --pdf-engine=xelatex \
   --listings \
   -H report_header.tex \
-  -V geometry:margin=1.9cm \
+  -V geometry:margin=1.7cm \
   -V fontsize=10pt \
-  -V linestretch=1.0 \
+  -V linestretch=0.98 \
   -V linkcolor=blue \
   -V urlcolor=blue
 
