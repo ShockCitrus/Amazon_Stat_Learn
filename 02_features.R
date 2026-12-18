@@ -91,6 +91,7 @@ X <- scale(as.matrix(features_complete[, feature_vars]))
 print(round(cor(X), 2))
 fa2 <- factanal(X, factors = 2, rotation = "varimax", scores = "regression")
 print(fa2$loadings, cutoff = 0.40)
+# We thought 0.4 showed significant relations for the factors
 
 var2 <- colSums(fa2$loadings^2) / ncol(X)
 cat("Variance explained (Factor 1, Factor 2, Total):", round(c(var2, sum(var2)), 3), "\n")
