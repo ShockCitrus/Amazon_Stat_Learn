@@ -1,5 +1,4 @@
 # ==============================================================================
-# 04_classification.R
 # Question 4: Is underestimating mainly explained by account sharing,
 # or do demographics, life shocks, and buying style still matter?
 # ==============================================================================
