@@ -82,8 +82,8 @@ Input data and generated CSVs are local only and gitignored.
   any durable decisions, at a natural stopping point.
 - **Course reference notes** live in `docs/course/` (index:
   `docs/course/README.md`): course-lab R coding conventions, statistical
-  learning concepts from Ch2–Ch5, and worked example projects (airline
-  satisfaction, churn case study). The `course-notes` skill loads them, and the
-  global `r-course-scope` skill remains the exact "is this construct in the
-  course labs?" index. Raw `Context/` materials stay local and are not
-  committed.
+  learning concepts from Ch2–Ch5, and worked example projects/lab case studies
+  (airline satisfaction, churn case study, penguins, wine, iris). The
+  `course-notes` skill loads them, and the global `r-course-scope` skill
+  remains the exact "is this construct in the course labs?" index. Raw
+  `Context/` materials stay local and are not committed.

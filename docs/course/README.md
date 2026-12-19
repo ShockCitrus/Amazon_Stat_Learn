@@ -1,12 +1,15 @@
 # Course reference notes
 
-Distilled notes from the statistical-learning course materials Diego supplied in
-`Context/` (2026-12-19 batch). These notes are **shared project memory** for
-agents: statistical-learning concepts, course R coding conventions, and worked
-example projects (content and analysis workflow, not the HTML formatting).
+Distilled notes from the statistical-learning course materials Diego supplied
+(`Context/`, 2026-12-19 batch) and from the earlier course-lab handouts stored
+in the global `r-course-scope` materials folder (2026-12-15 batch). These notes
+are **shared project memory** for agents: statistical-learning concepts, course
+R coding conventions, and worked example projects/lab case studies (content and
+analysis workflow, not the HTML formatting).
 
 Raw course files stay outside git. Do not commit `Context/` or copy raw course
-files into the repository.
+files into the repository; raw copies live in
+`~/.local/share/opencode/r-course-scope/materials/` (see its `MANIFEST.md`).
 
 ## Where to look
 
@@ -18,6 +21,7 @@ files into the repository.
 | doing classification, trees or ensembles | [concepts-supervised.md](concepts-supervised.md) |
 | doing regression, model selection or regularisation | [concepts-regression.md](concepts-regression.md) |
 | reusing a complete project workflow / analysis structure | [examples-project1-airline.md](examples-project1-airline.md), [examples-churn-case-study.md](examples-churn-case-study.md) |
+| following the course-lab case-study workflows | [examples-lab-penguins.md](examples-lab-penguins.md), [examples-lab-wine.md](examples-lab-wine.md), [examples-lab-iris.md](examples-lab-iris.md) |
 
 ## Source map (`Context/`)
 
@@ -31,6 +35,18 @@ files into the repository.
 | `Statistical Learning Project 1.html` | Project 1: airline passenger satisfaction (cleaning, EDA, PCA, models, resampling, factor analysis, clustering) | [examples-project1-airline.md](examples-project1-airline.md) |
 | `hw1_example1.html` | same Project 1 analysis with code/plot lines shown; not a separate example | [examples-project1-airline.md](examples-project1-airline.md) |
 | `Churn case study.html` / linked solution HTML | Telco customer-churn case study: benchmark, ROC threshold, cost-sensitive learning, risk, caret/RF/gbm/XGBoost, subsampling, ensembles | [examples-churn-case-study.md](examples-churn-case-study.md) |
+
+## Earlier course-lab handouts (S1–S3, raw copies outside repo)
+
+These were supplied on 2026-12-15 and are stored as raw HTML in the global
+`r-course-scope` materials folder. The global skill indexes their R syntax; the
+notes below summarise their analysis content.
+
+| Source | File | What it is | Covered in |
+|---|---|---|---|
+| S1 | `penguins_case_study.html` | Palmer penguins: EDA, bootstrap SE/CI and group difference, PCA on 4 body measurements | [examples-lab-penguins.md](examples-lab-penguins.md) |
+| S2 | `wine_case_study.html` | Wine dataset: factor analysis (3 factors), clustering comparison (K-means, PAM, kernel k-means, hierarchical, GMM), classifiers (QDA/LDA/naive Bayes/RDA/k-NN) | [examples-lab-wine.md](examples-lab-wine.md) |
+| S3 | `iris_case_study_students.html` | Iris: binary/multinomial logistic, thresholds/ROC/PR/costs, trees/bagging/RF/boosting; OLS, subset selection, ridge/lasso/elastic net, k-NN, regression trees | [examples-lab-iris.md](examples-lab-iris.md) |
 
 ## Three code layers — do not mix them up
 

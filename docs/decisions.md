@@ -234,3 +234,13 @@ the Telco churn case study).
 *Why:* agents need durable, discoverable memory of the course concepts,
 conventions and worked examples without bloating the repo with raw course
 material or mixing example-project packages into the pipeline (D012/D016).
+
+## D020 (2026-12-19) — Course-lab case-study content notes from existing raw materials
+
+Added content notes for the three earlier lab handouts (S1–S3: penguins, wine,
+iris) under `docs/course/examples-lab-*.md`. The raw HTMLs were already stored
+outside the repo in `~/.local/share/opencode/r-course-scope/materials/` (see its
+`MANIFEST.md`, 2026-12-15 batch), so no re-supply was needed. The global
+`r-course-scope` skill continues to index only the R syntax; the repo notes
+capture the analysis content, results and workflow. `docs/course/README.md`,
+the `course-notes` skill and `AGENTS.md` link the new notes.

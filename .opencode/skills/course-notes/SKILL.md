@@ -24,7 +24,11 @@ project, read the relevant notes in `docs/course/` (relative to repo root).
      [concepts-regression.md](../../../docs/course/concepts-regression.md)
    - worked analysis workflows:
      [examples-project1-airline.md](../../../docs/course/examples-project1-airline.md),
-     [examples-churn-case-study.md](../../../docs/course/examples-churn-case-study.md)
+     [examples-churn-case-study.md](../../../docs/course/examples-churn-case-study.md),
+     and course-lab case studies
+     [examples-lab-penguins.md](../../../docs/course/examples-lab-penguins.md),
+     [examples-lab-wine.md](../../../docs/course/examples-lab-wine.md),
+     [examples-lab-iris.md](../../../docs/course/examples-lab-iris.md)
 3. For exact "is this R construct seen in the course labs?" questions, also
    consult the global `r-course-scope` skill (`references/index.md`).
 4. Follow repository non-negotiables in `AGENTS.md` (`docs/decisions.md` D016):
