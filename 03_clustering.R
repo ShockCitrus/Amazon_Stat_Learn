@@ -9,9 +9,13 @@
 #
 # Scope note: outside the labs: `commandArgs`/`sprintf` (CLI), `match` (lookup),
 # `normalizePath` (output guard), `dir.create` (figures), `png`/`dev.off`,
-# `write.csv`.
+# `write.csv`. ggplot2 figure constructs beyond the S1 examples are approved by
+# D032.
 
-suppressPackageStartupMessages(library(cluster))
+suppressPackageStartupMessages({
+  library(cluster)
+  library(ggplot2)
+})
 
 args <- commandArgs(trailingOnly = TRUE)
 year           <- if (length(args) >= 1) as.integer(args[1]) else 2021L
@@ -159,23 +163,57 @@ write.csv(data.frame(customer_id = clust_data$customer_id,
 write.csv(profiles, sprintf("cluster_profiles_%d.csv", year), row.names = FALSE)
 write.csv(shares, sprintf("cluster_shares_%d.csv", year), row.names = FALSE)
 
-# Figures for the report.
+# Figures for the report (ggplot2, D032).
 dir.create("report/figures", showWarnings = FALSE, recursive = TRUE)
+
+elbow_df <- data.frame(K = 1:8, WCSS = wcss)
+p_elbow <- ggplot(elbow_df, aes(x = K, y = WCSS)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  scale_x_continuous(breaks = 1:8) +
+  labs(x = "Number of clusters K", y = "Within-cluster sum of squares",
+       title = "K-means: elbow plot") +
+  theme_minimal()
 png(sprintf("report/figures/elbow_%d.png", year), width = 800, height = 500)
-plot(1:8, wcss, type = "b", pch = 19, xlab = "Number of clusters K",
-     ylab = "Within-cluster sum of squares", main = "K-means: elbow plot")
+print(p_elbow)
 dev.off()
 
-png(sprintf("report/figures/silhouette_%d.png", year), width = 800, height = 500)
-plot(sil_km3, main = "Silhouette plot: K-means (K = 3)", col = "grey20")
+# Sort widths within each cluster, as plot.silhouette() did, but draw the
+# bars with ggplot2 so the figure does not depend on base graphics.
+sil_df <- data.frame(
+  cluster = factor(sil_km3[, "cluster"], levels = cluster_levels,
+                   labels = paste("Cluster", cluster_levels)),
+  sil_width = as.numeric(sil_km3[, "sil_width"])
+)
+sil_df <- sil_df[order(sil_df$cluster, -sil_df$sil_width), , drop = FALSE]
+sil_df$observation <- seq_len(nrow(sil_df))
+sil_mean <- mean(sil_df$sil_width)
+p_sil <- ggplot(sil_df, aes(x = observation, y = sil_width)) +
+  geom_col(aes(fill = cluster), width = 1, show.legend = FALSE) +
+  geom_hline(yintercept = sil_mean, linetype = "dashed", colour = "grey35") +
+  facet_wrap(~ cluster, scales = "free_x") +
+  scale_y_continuous(limits = c(-1, 1)) +
+  labs(x = NULL, y = "Silhouette width",
+       title = sprintf("Silhouette plot: K-means (K = %d)", K),
+       subtitle = sprintf("n = %s; average silhouette width = %.2f",
+                          format(nrow(sil_df), big.mark = ","), sil_mean)) +
+  theme_minimal() +
+  theme(axis.text.x = element_blank(), axis.ticks.x = element_blank())
+png(sprintf("report/figures/silhouette_%d.png", year), width = 1000, height = 500)
+print(p_sil)
 dev.off()
 
 pca_display <- prcomp(X_scaled)
+pca_df <- data.frame(PC1 = pca_display$x[, 1], PC2 = pca_display$x[, 2],
+                     Cluster = factor(km3$cluster))
+p_pca <- ggplot(pca_df, aes(x = PC1, y = PC2, colour = Cluster)) +
+  geom_point(size = 1.8, alpha = 0.75) +
+  coord_equal() +
+  labs(x = "PC1", y = "PC2", colour = "Cluster",
+       title = sprintf("K-means clusters (K = %d) in PCA space", K)) +
+  theme_minimal()
 png(sprintf("report/figures/clusters_pca_%d.png", year), width = 800, height = 600)
-plot(pca_display$x[, 1], pca_display$x[, 2], col = km3$cluster + 1, pch = 19,
-     xlab = "PC1", ylab = "PC2", main = "K-means clusters (K = 3) in PCA space")
-legend("topleft", legend = paste("Cluster", 1:K), col = 2:(K + 1),
-       pch = 19, bty = "n")
+print(p_pca)
 dev.off()
 
 cat(sprintf("\noutput clusters       : %s\n", clusters_path))

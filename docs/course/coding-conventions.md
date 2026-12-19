@@ -11,12 +11,20 @@ Instructional lab code and the repo pipeline agree on the core style:
 
 - **Base R by default**: `read.csv()`, `data.frame()`, `<-`, `$`,
   `df[row, col]`, `ifelse()`, `table()`, `lm()`, `glm()`, `predict()`.
+- **`ggplot2` for every pipeline figure**: in lab scope (S1) and required by
+  D032, including grouped summaries, facets, boxplots, trees and model
+  diagnostics. Prepare data frames and draw with geoms; do not use base
+  `graphics` plotting calls. Save with `png()` + `print()` + `dev.off()`
+  (never `ggsave`). D032 explicitly approves the additional ggplot2
+  geoms/scales/facets/coords/theme customisation needed for repo figures,
+  even when they are not shown in S1; it does not approve other plotting
+  packages.
 - **Formula interface**: `y ~ x1 + x2`, `y ~ .` when appropriate;
   `predict(fit, newdata = ..., type = "response" | "class" | "prob")`.
 - **Limited tidyverse**: only the constructs in S1 (dplyr `select`, `filter`,
-  `count`, `group_by`, `summarise`, `drop_na`, `%>%`; ggplot2 geoms). Modelling
-  labs use base graphics (`plot`, `pairs`, `hist`, `barplot`, `abline`,
-  `legend`, `par(mfrow = ...)`). `|>` never appears.
+  `count`, `group_by`, `summarise`, `drop_na`, `%>%`; ggplot2 geoms). `ggplot2`
+  is required for pipeline figures (D032), including diagnostics. `|>` never
+  appears.
 - **Manual metrics and loops**: write small helpers (`classification_metrics`,
   `rmse`) and resample with explicit `for`/`lapply`/`replicate` loops rather
   than calling a modelling framework.
@@ -140,7 +148,9 @@ once on untouched test set.
 - **Course lab scope (S1–S3 + `Code-20261219`)**: base R (`stats`, `utils`,
   `graphics`), `tidyverse`/`ggplot2` (S1 only), `palmerpenguins`, `MASS`,
   `cluster`, `mclust`, `e1071`, `klaR`, `rpart`, `randomForest`, `gbm`,
-  `glmnet`, `leaps`, `nnet`, `class::knn`, `boot` (loaded only).
+  `glmnet`, `leaps`, `nnet`, `class::knn`, `boot` (loaded only). `ggplot2` is
+  in scope and is required for repository figures (D032); the base-graphics
+  plotting in the modelling labs describes those labs, not a repo restriction.
 - **Example projects only (not lab default)**: `caret`
   (`createDataPartition`, `train`, `confusionMatrix`, `trainControl`),
   `tidyverse` verbs beyond the S1 subset (`mutate`, `across`, `rename`,
@@ -161,7 +171,8 @@ once on untouched test set.
   `data.table::fread()` (corrupts quoted product titles).
 - No `data.table` in the pipeline; joins via base `match()`; outputs via
   `write.csv()`; helper functions outside lab scope must be flagged in the
-  script header and in `docs/decisions.md`.
+  script header and in `docs/decisions.md`. `ggplot2` is **in** lab scope and is
+  required for figures (D032), so it needs no scope flag.
 - Never commit CSV or generated data; one numbered script per analysis stage;
   `set.seed(...)` for stochastic work; imperative one-line commit messages;
   branch from `dev` and PR into `dev`.

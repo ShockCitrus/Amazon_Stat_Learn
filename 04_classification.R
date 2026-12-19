@@ -8,11 +8,14 @@
 # Defaults: 2021, customers_<year>.csv, features_<year>.csv
 #
 # Scope note: outside the labs: `commandArgs`/`sprintf` (CLI), `match` (lookup),
-# profile `confint` on glm, `dir.create` (figures), `png`/`dev.off`, `write.csv`.
+# profile `confint` on glm, `dir.create` (figures), `png`/`dev.off`, `write.csv`;
+# `labels`/`attr` and `floor`/`log2` for the ggplot tree layout (D032).
+# ggplot2 figure constructs beyond the S1 examples are approved by D032.
 
 suppressPackageStartupMessages({
   library(rpart)
   library(randomForest)
+  library(ggplot2)
 })
 
 options(stringsAsFactors = FALSE)
@@ -266,51 +269,144 @@ write.csv(data.frame(term = names(coef(logit_ext)),
                      ci_high = exp(ci_ext)[, 2]),
           sprintf("logit_extended_or_%d.csv", year), row.names = FALSE)
 
-# Figures.
+# Figures (ggplot2, D032).
 dir.create("report/figures", showWarnings = FALSE, recursive = TRUE)
-png(sprintf("report/figures/roc_%d.png", year), width = 800, height = 700)
+
 roc_base <- roc_values(test_dat$Y, prob_base)
 roc_ext <- roc_values(test_dat$Y, prob_ext)
 roc_tree <- roc_values(test_dat$Y, prob_tree)
 roc_rf <- roc_values(test_dat$Y, prob_rf)
-par(mfrow = c(2, 2))
-plot(roc_base$FPR, roc_base$TPR, type = "l", lwd = 2, xlim = c(0, 1), ylim = c(0, 1),
-     xlab = "False-positive rate", ylab = "True-positive rate",
-     main = "Logistic baseline")
-abline(0, 1, lty = 2)
-grid()
-plot(roc_ext$FPR, roc_ext$TPR, type = "l", lwd = 2, xlim = c(0, 1), ylim = c(0, 1),
-     xlab = "False-positive rate", ylab = "True-positive rate",
-     main = "Logistic extended")
-abline(0, 1, lty = 2)
-grid()
-plot(roc_tree$FPR, roc_tree$TPR, type = "l", lwd = 2, xlim = c(0, 1), ylim = c(0, 1),
-     xlab = "False-positive rate", ylab = "True-positive rate",
-     main = "Decision tree")
-abline(0, 1, lty = 2)
-grid()
-plot(roc_rf$FPR, roc_rf$TPR, type = "l", lwd = 2, xlim = c(0, 1), ylim = c(0, 1),
-     xlab = "False-positive rate", ylab = "True-positive rate",
-     main = "Random forest")
-abline(0, 1, lty = 2)
-grid()
-par(mfrow = c(1, 1))
+roc_list <- list("Logistic baseline" = roc_base, "Logistic extended" = roc_ext,
+                 "Decision tree" = roc_tree, "Random forest" = roc_rf)
+roc_df <- do.call(rbind, lapply(names(roc_list), function(m) {
+  d <- roc_list[[m]]
+  d$Method <- m
+  d
+}))
+roc_df$Method <- factor(roc_df$Method, levels = names(roc_list))
+p_roc <- ggplot(roc_df, aes(x = FPR, y = TPR)) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 1) +
+  facet_wrap(~ Method) +
+  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+  labs(x = "False-positive rate", y = "True-positive rate",
+       title = "ROC curves on the test set") +
+  theme_minimal()
+png(sprintf("report/figures/roc_%d.png", year), width = 1000, height = 800)
+print(p_roc)
 dev.off()
 
-png(sprintf("report/figures/tree_%d.png", year), width = 1000, height = 700)
-if (sum(pruned_tree$frame$var == "<leaf>") == 1) {
-  plot.new()
-  text(0.5, 0.5, sprintf(
-    "Pruned decision tree: single root (no splits)\nCP = %.4f, 1-SE rule", best_cp),
-    cex = 1.2)
-} else {
-  plot(pruned_tree, uniform = TRUE, margin = 0.1)
-  text(pruned_tree, use.n = TRUE, all = TRUE, cex = 0.6)
+# Lay out an rpart tree with base data frames, then draw it with ggplot2.
+# Node numbers in rpart are binary: children of node i are 2*i and 2*i + 1.
+tree_ggplot <- function(fit, cp) {
+  frame <- fit$frame
+  node_id <- as.numeric(rownames(frame))
+  is_leaf <- frame$var == "<leaf>"
+  if (nrow(frame) == 1L) {
+    root_df <- data.frame(
+      x = 0, y = 0,
+      label = sprintf("Pruned decision tree: single root (no splits)\nCP = %.4f, 1-SE rule", cp)
+    )
+    return(ggplot(root_df, aes(x = x, y = y, label = label)) +
+      geom_text(size = 5, lineheight = 0.9) +
+      labs(title = "Pruned decision tree") +
+      theme_void() +
+      theme(plot.title = element_text(hjust = 0.5)))
+  }
+
+  depth <- floor(log2(node_id))
+  x <- rep(NA_real_, nrow(frame))
+  x[is_leaf] <- seq_len(sum(is_leaf))
+  for (i in rev(seq_len(nrow(frame)))) {
+    if (!is_leaf[i]) {
+      children <- match(c(2L * node_id[i], 2L * node_id[i] + 1L), node_id)
+      if (any(is.na(children))) stop("Could not lay out the rpart tree")
+      x[i] <- mean(x[children])
+    }
+  }
+  y <- -depth
+  ylevels <- attr(fit, "ylevels")
+  predicted <- if (is.null(ylevels)) as.character(frame$yval) else ylevels[frame$yval]
+  nodes <- data.frame(
+    x = x, y = y,
+    label = paste0(ifelse(is_leaf, predicted, as.character(frame$var)),
+                   "\nn = ", frame$n),
+    kind = ifelse(is_leaf, "Leaf", "Split")
+  )
+
+  split_labels <- labels(fit, minlength = 10, collapse = FALSE)
+  edge_rows <- list()
+  edge_label_rows <- list()
+  for (i in which(!is_leaf)) {
+    children <- match(c(2L * node_id[i], 2L * node_id[i] + 1L), node_id)
+    for (side in 1:2) {
+      j <- children[side]
+      edge_rows[[length(edge_rows) + 1L]] <- data.frame(
+        x = x[i], y = y[i], xend = x[j], yend = y[j])
+      edge_label_rows[[length(edge_label_rows) + 1L]] <- data.frame(
+        x = (x[i] + x[j]) / 2, y = (y[i] + y[j]) / 2,
+        label = paste(as.character(frame$var[i]), split_labels[i, side]))
+    }
+  }
+  edges <- do.call(rbind, edge_rows)
+  edge_labels <- do.call(rbind, edge_label_rows)
+
+  ggplot(nodes, aes(x = x, y = y)) +
+    geom_segment(data = edges,
+                 aes(x = x, y = y, xend = xend, yend = yend),
+                 inherit.aes = FALSE, colour = "grey60") +
+    geom_text(data = edge_labels, aes(x = x, y = y, label = label),
+              inherit.aes = FALSE, size = 2.8, colour = "grey25", vjust = -0.25) +
+    geom_label(aes(label = label, fill = kind), size = 3, linewidth = 0.2) +
+    scale_fill_manual(values = c(Leaf = "#E8F1FA", Split = "#F0F0F0")) +
+    guides(fill = "none") +
+    coord_cartesian(clip = "off") +
+    labs(title = sprintf("Pruned decision tree (CP = %.4f, 1-SE rule)", cp)) +
+    theme_void() +
+    theme(plot.title = element_text(hjust = 0.5),
+          plot.margin = margin(12, 12, 12, 12))
 }
+
+p_tree <- tree_ggplot(pruned_tree, best_cp)
+tree_depth <- if (nrow(pruned_tree$frame) == 1L) 0 else
+  max(floor(log2(as.numeric(rownames(pruned_tree$frame)))))
+tree_width <- max(1000, 140 * sum(pruned_tree$frame$var == "<leaf>"))
+tree_height <- max(700, 170 * (tree_depth + 1))
+png(sprintf("report/figures/tree_%d.png", year), width = tree_width, height = tree_height)
+print(p_tree)
 dev.off()
 
-png(sprintf("report/figures/rf_importance_%d.png", year), width = 800, height = 600)
-varImpPlot(rf_fit, main = "Random forest variable importance")
+# randomForest::varImpPlot() uses the last two importance columns for a
+# classification forest. Keep both measures, but use a ggplot dot plot.
+imp <- as.matrix(importance(rf_fit))
+if (ncol(imp) > 2L) imp <- imp[, (ncol(imp) - 1L):ncol(imp), drop = FALSE]
+imp_rows <- lapply(seq_len(ncol(imp)), function(j) {
+  n_keep <- min(30L, nrow(imp))
+  ord <- order(imp[, j], decreasing = TRUE)[seq_len(n_keep)]
+  values <- as.numeric(imp[ord, j])
+  value_range <- diff(range(values))
+  if (value_range == 0) value_range <- 1
+  data.frame(
+    Term = rownames(imp)[ord], Importance = values,
+    Measure = colnames(imp)[j], Rank = seq_len(n_keep),
+    LabelX = min(values) - 0.02 * value_range
+  )
+})
+imp_df <- do.call(rbind, imp_rows)
+imp_df$Measure <- factor(imp_df$Measure, levels = colnames(imp))
+p_imp <- ggplot(imp_df, aes(x = Importance, y = Rank)) +
+  geom_segment(aes(x = 0, xend = Importance, y = Rank, yend = Rank),
+               colour = "grey75") +
+  geom_point(size = 2, colour = "#2C7FB8") +
+  geom_text(aes(x = LabelX, label = Term), hjust = 1, size = 3) +
+  facet_wrap(~ Measure, scales = "free") +
+  scale_y_reverse() +
+  scale_x_continuous(expand = c(0.35, 0)) +
+  labs(x = "Importance", y = NULL, title = "Random forest variable importance") +
+  theme_minimal() +
+  theme(axis.text.y = element_blank(), axis.ticks.y = element_blank())
+png(sprintf("report/figures/rf_importance_%d.png", year), width = 1100, height = 700)
+print(p_imp)
 dev.off()
 
 cat(sprintf("\noutput results        : classification_results_%d.csv\n", year))

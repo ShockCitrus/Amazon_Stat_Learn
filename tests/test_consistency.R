@@ -146,6 +146,29 @@ for (s in setdiff(scripts, "run_all.R")) {
 }
 
 # ============================================================
+# All pipeline figures use ggplot2 (D032), not base graphics.
+# Device setup (png/dev.off) and print(ggplot) remain allowed.
+# ============================================================
+base_graphics_call <- paste0(
+  "\\b(plot|plot\\.[A-Za-z]+|plotcp|barplot|boxplot|hist|image|pairs|abline|",
+  "grid|legend|par|text|mtext|title|axis|box|polygon|segments|arrows|rect|",
+  "varImpPlot|dotchart|lines|points|curve|matplot|mosaicplot|stripchart|",
+  "coplot|persp|contour)\\s*\\("
+)
+for (s in scripts) {
+  code <- read_text(s)
+  if (is.null(code)) next
+  code <- code[!grepl("^\\s*#", code)]
+  check(sprintf("%s: no base-graphics calls", s),
+        !any(grepl(base_graphics_call, code)))
+}
+for (s in c("03_clustering.R", "04_classification.R", "05_regression.R", "07_explore.R")) {
+  code <- read_text(s)
+  if (is.null(code)) next
+  check(sprintf("%s: uses ggplot2 figures", s), any(grepl("ggplot\\(", code)))
+}
+
+# ============================================================
 # Report metric tables: no NaN or Inf cells
 # ============================================================
 for (f in reports) {

@@ -12,7 +12,8 @@
 # Scope note: outside the labs: `as.Date`/`format`, `match` (lookups), `grepl` and
 # `state.name`/`state.abb` (state recodes), `cor(method = "spearman")`,
 # `confint.default`/`pnorm` (model summaries), `multinom(maxit = 300)`,
-# `dir.create`/`png`/`dev.off`, `write.csv`.
+# `dir.create`/`png`/`dev.off`, `write.csv`. `ggplot2` is in the lab scope and is
+# required for all pipeline figures (D032).
 
 suppressPackageStartupMessages({
   library(dplyr)

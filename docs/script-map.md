@@ -84,7 +84,7 @@ confirmatory.
 | `report/report_5p.pdf` | Condensed report, built from `final_report_5p.md`. |
 | `report/build_pdf_5p.sh` | Rebuilds `report/report_5p.pdf` with pandoc + XeLaTeX. |
 | `report/report_header.tex` | LaTeX header used by the build (graphics and figure sizing, table/listings styling). |
-| `tests/*.R` | Lightweight base-R checks (no test framework, no data). `test_helpers.R` pins the D011/D017 definitions and the metric/AUC guards; `test_consistency.R` checks reports, script map, `run_all.R` order, no `data.table` and `write.csv(row.names = FALSE)`. Run all with `for f in tests/*.R; do Rscript "$f"; done` or `Rscript tests/run_tests.R` (also run in CI). |
+| `tests/*.R` | Lightweight base-R checks (no test framework, no data). `test_helpers.R` pins the D011/D017 definitions and the metric/AUC guards; `test_consistency.R` checks reports, script map, `run_all.R` order, no `data.table`, `write.csv(row.names = FALSE)` and the D032 ggplot2/no-base-graphics figure rule. Run all with `for f in tests/*.R; do Rscript "$f"; done` or `Rscript tests/run_tests.R` (also run in CI). |
 
 ## Conventions
 
@@ -98,7 +98,10 @@ confirmatory.
   figures and small summaries are committed.
 - **R scope** follows the course labs (base R plus the dplyr/ggplot2/model
   constructs used there); necessary I/O and lookup helpers are flagged in one
-  short scope line in each script header. See `docs/decisions.md` D012 and D016.
+  short scope line in each script header. `ggplot2` is in scope and is required
+  for every pipeline figure, including diagnostics and trees (D032); base
+  graphics plotting calls are not used. See `docs/decisions.md` D012, D016 and
+  D032.
 - **Comments follow the lab scripts** (`Context/Code-20261219`): short inline
   `#` comments and concise `# ====` / `# ----` section dividers, no
   essay-style headers. Feature/model details sit next to the code that uses

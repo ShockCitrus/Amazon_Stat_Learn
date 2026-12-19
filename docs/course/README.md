@@ -44,15 +44,16 @@ notes below summarise their analysis content.
 
 | Source | File | What it is | Covered in |
 |---|---|---|---|
-| S1 | `penguins_case_study.html` | Palmer penguins: EDA, bootstrap SE/CI and group difference, PCA on 4 body measurements | [examples-lab-penguins.md](examples-lab-penguins.md) |
+| S1 | `penguins_case_study.html` | Palmer penguins: EDA, bootstrap SE/CI and group difference, PCA on 4 body measurements (ggplot2 figures) | [examples-lab-penguins.md](examples-lab-penguins.md) |
 | S2 | `wine_case_study.html` | Wine dataset: factor analysis (3 factors), clustering comparison (K-means, PAM, kernel k-means, hierarchical, GMM), classifiers (QDA/LDA/naive Bayes/RDA/k-NN) | [examples-lab-wine.md](examples-lab-wine.md) |
 | S3 | `iris_case_study_students.html` | Iris: binary/multinomial logistic, thresholds/ROC/PR/costs, trees/bagging/RF/boosting; OLS, subset selection, ridge/lasso/elastic net, k-NN, regression trees | [examples-lab-iris.md](examples-lab-iris.md) |
 
 ## Three code layers — do not mix them up
 
 1. **Course-lab scope** (the global `r-course-scope` skill + `Code-20261219/`):
-   base R, formula models, hand-written loops/metrics, limited tidyverse/ggplot2
-   in S1, packages seen in labs (`rpart`, `randomForest`, `gbm`, `glmnet`,
+   base R, formula models, hand-written loops/metrics, limited tidyverse in S1
+   plus `ggplot2` for every repository figure (in scope and required by D032),
+   packages seen in labs (`rpart`, `randomForest`, `gbm`, `glmnet`,
    `leaps`, `nnet`, `MASS`, `cluster`, `mclust`, `e1071`, `klaR`, `boot`).
 2. **Example-project code** (Project 1 and churn): richer third-party packages
    (`tidyverse`, `caret`, `factoextra`, `psych`, `corrplot`, `pROC`,

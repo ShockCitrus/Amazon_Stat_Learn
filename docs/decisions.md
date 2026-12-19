@@ -480,3 +480,62 @@ published, so these counts are treated as non-identifying.
   stale intermediate file fails loudly instead of silently shrinking a table.
 - `tests/test_helpers.R` now also fails if the code snippets it mirrors are no
   longer present in `01`, `04` or `07` (drift guard).
+
+## D031 (2026-12-19) — `ggplot2` is first-class for figures
+
+`ggplot2` is not a "restricted extra": it is in the course-lab scope (S1) and is
+the preferred figure toolkit. New charts should use `ggplot2` whenever it fits
+the comparison (grouped/coloured summaries, facets, boxplots, jittered points,
+error bars, labelled axes and titles) instead of hand-built base-graphics
+combinations; base `graphics` (`plot`, `pairs`, `hist`, `barplot`, `abline`,
+`legend`, `par(mfrow = ...)`) stays fine for quick diagnostics, model
+diagnostic panels and cases where it is genuinely shorter.
+
+Practical rules, matching what the existing scripts already do:
+
+- Load it with `library(ggplot2)` inside the `suppressPackageStartupMessages({...})`
+  block; no `library(tidyverse)` and no `ggsave`.
+- Save with `png(path, width, height)`, `print(plot_object)`, `dev.off()`, into
+  `report/figures/`, with the year in the file name.
+- Build plot data as a plain `data.frame` first (`as.data.frame()`, `aggregate()`,
+  `table()` -> `as.data.frame(...)`), because `ggplot()` is fed a data frame and
+  `aes()` uses column names; this keeps the course-lab data-prep style.
+- Figure code does not change any analysis result, so it needs no new seed; if a
+  chart depends on random draws, keep the existing `set.seed(...)` discipline.
+
+*Why:* Diego (2026-12-19) confirmed `ggplot2` is key and should be used whenever
+it suits the figure; the earlier framing (D012 "constructs seen in the labs",
+`docs/course/coding-conventions.md` "modelling labs use base graphics",
+`07_explore.R` header flagging `ggplot2` as out of scope) understated it. This
+supersedes that wording only — the `data.table`/`fread` ban (D016, D023) and the
+rest of the course-lab scope are unchanged. Existing base-R figures in `03`-`05`
+need not be rewritten; migrate them only when a chart is being touched anyway.
+
+## D032 (2026-12-19) — All pipeline figures use `ggplot2`
+
+Diego clarified that the preference in D031 should be applied to every figure in
+the repository pipeline, including model diagnostics and the decision tree;
+base-graphics plotting is no longer used for these figures. Stages `03`, `04`
+and `05` now load `ggplot2` and draw their existing report PNGs with `ggplot()`
+and geoms. Stage `07` already used `ggplot2`.
+
+- The elbow, silhouette and PCA figures retain their filenames and underlying
+  values. The silhouette is drawn as sorted bars faceted by cluster.
+- ROC curves use a faceted ggplot with the diagonal reference line. Random
+  forest importance retains both importance measures in a ggplot dot plot.
+- The `rpart` tree is laid out from its node numbers and drawn with
+  `geom_segment()`/`geom_label()`; the single-root case remains supported.
+  Regression diagnostics are rebuilt as four ggplot panels from fitted values,
+  residuals, standardized residuals, leverage and Cook's distance, including
+  the 0.5/1 Cook's-distance contours in the leverage panel.
+- No plotting package beyond `ggplot2` was added. Figure data are prepared as
+  base-R data frames, and files are still written with `png()` + `print()` +
+  `dev.off()`; `ggsave()` is not introduced.
+- Model formulas, samples, seeds and analytical definitions are unchanged.
+  `tests/test_consistency.R` now rejects base-graphics calls in root pipeline
+  scripts and checks that every figure-producing stage contains `ggplot()`.
+
+*Why:* explicit user instruction on 2026-12-19. This supersedes D031's allowance
+for base-graphics diagnostics and its statement that existing figures need not
+be migrated. The course-lab package scope and the `data.table`/`fread` ban remain
+unchanged.

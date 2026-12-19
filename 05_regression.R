@@ -9,7 +9,12 @@
 # Defaults: 2021, customers_<year>.csv, features_<year>.csv
 #
 # Scope note: outside the labs: `commandArgs`/`sprintf` (CLI), `match` (lookup),
-# `dir.create` (figures), `png`/`dev.off`, `write.csv`.
+# `dir.create` (figures), `png`/`dev.off`, `write.csv`; `rstandard`,
+# `hatvalues`/`cooks.distance`, `qnorm`/`ppoints` and `lowess` for diagnostic
+# figure data (D032). ggplot2 constructs beyond the S1 examples are approved by
+# D032.
+
+suppressPackageStartupMessages(library(ggplot2))
 
 options(stringsAsFactors = FALSE)
 
@@ -189,13 +194,126 @@ write.csv(group_table, sprintf("regression_group_means_%d.csv", year),
           row.names = FALSE)
 
 # ---- Output ----
-# Diagnostics figure for the full-sample spend-per-order model.
+# Diagnostics figure for the full-sample spend-per-order model (ggplot2, D032).
+# The four panels mirror plot.lm(), but all drawing is done with ggplot2.
 dir.create("report/figures", showWarnings = FALSE, recursive = TRUE)
+fit_diag <- fits[["Full_spend"]]
+diag_fitted <- as.numeric(fitted(fit_diag))
+diag_resid <- as.numeric(residuals(fit_diag))
+diag_std <- as.numeric(rstandard(fit_diag))
+diag_leverage <- as.numeric(hatvalues(fit_diag))
+diag_cooks <- as.numeric(cooks.distance(fit_diag))
+diag_n <- length(diag_fitted)
+diag_obs <- seq_len(diag_n)
+diag_panels <- c("Residuals vs fitted", "Normal Q-Q", "Scale-location",
+                 "Residuals vs leverage")
+panel_factor <- function(x) factor(x, levels = diag_panels)
+
+qq_ord <- order(diag_std)
+diag_long <- rbind(
+  data.frame(Panel = panel_factor(diag_panels[1]), x = diag_fitted,
+             y = diag_resid, observation = diag_obs, cooks = diag_cooks),
+  data.frame(Panel = panel_factor(diag_panels[2]), x = qnorm(ppoints(diag_n)),
+             y = diag_std[qq_ord], observation = qq_ord, cooks = diag_cooks[qq_ord]),
+  data.frame(Panel = panel_factor(diag_panels[3]), x = diag_fitted,
+             y = sqrt(abs(diag_std)), observation = diag_obs, cooks = diag_cooks),
+  data.frame(Panel = panel_factor(diag_panels[4]), x = diag_leverage,
+             y = diag_std, observation = diag_obs, cooks = diag_cooks)
+)
+
+# Reference lines and lowess smooths are computed as data, not drawn with
+# base graphics. This also avoids adding a smoothing/package dependency.
+diag_zero <- data.frame(
+  Panel = panel_factor(c(diag_panels[1], diag_panels[4])),
+  yintercept = 0
+)
+qq_probs <- c(0.25, 0.75)
+qq_x_ref <- qnorm(qq_probs)
+qq_y_ref <- as.numeric(quantile(diag_std, probs = qq_probs, na.rm = TRUE))
+qq_slope <- diff(qq_y_ref) / diff(qq_x_ref)
+qq_intercept <- qq_y_ref[1] - qq_slope * qq_x_ref[1]
+diag_qq_line <- data.frame(Panel = panel_factor(diag_panels[2]),
+                           intercept = qq_intercept, slope = qq_slope)
+
+# Cook's distance contours for the leverage panel. For standardized residuals,
+# D = r^2 * h / (p * (1 - h)); solve for r at D = 0.5 and D = 1.
+cook_levels <- c(0.5, 1)
+h_positive <- diag_leverage[is.finite(diag_leverage) & diag_leverage > 0]
+h_grid <- seq(min(h_positive), min(max(h_positive), 1 - 1e-6), length.out = 200)
+diag_y_limit <- max(abs(diag_std), na.rm = TRUE)
+cook_rows <- list()
+for (level in cook_levels) {
+  y_grid <- sqrt(level * fit_diag$rank * (1 - h_grid) / h_grid)
+  for (sign in c(-1, 1)) {
+    y <- sign * y_grid
+    keep <- is.finite(y) & abs(y) <= diag_y_limit
+    if (any(keep)) {
+      cook_rows[[length(cook_rows) + 1L]] <- data.frame(
+        Panel = panel_factor(diag_panels[4]), x = h_grid[keep], y = y[keep],
+        Level = factor(level, levels = cook_levels),
+        Curve = paste(level, sign))
+    }
+  }
+}
+diag_cook_lines <- do.call(rbind, cook_rows)
+
+smooth_rows <- list()
+for (panel in c(diag_panels[1], diag_panels[3], diag_panels[4])) {
+  d <- diag_long[diag_long$Panel == panel, , drop = FALSE]
+  d <- d[is.finite(d$x) & is.finite(d$y), , drop = FALSE]
+  if (nrow(d) > 1L) {
+    sm <- lowess(d$x, d$y)
+    smooth_rows[[length(smooth_rows) + 1L]] <- data.frame(
+      Panel = panel_factor(panel), x = sm$x, y = sm$y)
+  }
+}
+diag_smooth <- do.call(rbind, smooth_rows)
+
+# Label the three most extreme observations in each panel; in the leverage
+# panel use Cook's distance, as plot.lm() does.
+label_rows <- list()
+for (panel in diag_panels) {
+  d <- diag_long[diag_long$Panel == panel, , drop = FALSE]
+  ordering <- if (panel == diag_panels[4]) {
+    order(d$cooks, decreasing = TRUE, na.last = TRUE)
+  } else {
+    order(abs(d$y), decreasing = TRUE, na.last = TRUE)
+  }
+  keep <- ordering[seq_len(min(3L, length(ordering)))]
+  label_rows[[length(label_rows) + 1L]] <- d[keep, , drop = FALSE]
+}
+diag_labels <- do.call(rbind, label_rows)
+diag_leverage_points <- diag_long[diag_long$Panel == diag_panels[4], , drop = FALSE]
+
+p_diag <- ggplot(diag_long, aes(x = x, y = y)) +
+  geom_point(size = 1.2, alpha = 0.45) +
+  geom_line(data = diag_smooth, aes(x = x, y = y), inherit.aes = FALSE,
+            colour = "#D55E00", linewidth = 0.7) +
+  geom_hline(data = diag_zero, aes(yintercept = yintercept), inherit.aes = FALSE,
+             linetype = "dashed", colour = "grey60") +
+  geom_abline(data = diag_qq_line, aes(intercept = intercept, slope = slope),
+              inherit.aes = FALSE, linetype = "dotted", colour = "grey50") +
+  geom_line(data = diag_cook_lines,
+            aes(x = x, y = y, group = Curve, linetype = Level),
+            inherit.aes = FALSE, colour = "grey65", linewidth = 0.5) +
+  scale_linetype_manual(values = c("0.5" = "dotted", "1" = "dashed"), guide = "none") +
+  geom_point(data = diag_leverage_points, aes(size = cooks),
+             colour = "#2C7FB8", alpha = 0.45) +
+  scale_size_continuous(range = c(1, 4), guide = "none") +
+  geom_text(data = diag_labels, aes(x = x, y = y, label = observation),
+            inherit.aes = FALSE, size = 3, vjust = -0.4, check_overlap = TRUE) +
+  facet_wrap(~ Panel, scales = "free", ncol = 2) +
+  labs(x = NULL, y = NULL,
+       title = "Regression diagnostics: spend per order (full sample)",
+       caption = paste0("Axes: fitted/residual; theoretical quantile/standardized residual; ",
+                        "fitted/sqrt(|standardized residual|); leverage/standardized residual. ",
+                        "Curves in the last panel = Cook's distance 0.5/1; blue point size = Cook's distance.")) +
+  theme_minimal() +
+  theme(strip.text = element_text(face = "bold"),
+        plot.caption = element_text(hjust = 0, size = 9))
 png(sprintf("report/figures/regression_diagnostics_%d.png", year),
-    width = 1000, height = 900)
-par(mfrow = c(2, 2))
-plot(fits[["Full_spend"]])
-par(mfrow = c(1, 1))
+    width = 1100, height = 900)
+print(p_diag)
 dev.off()
 
 cat(sprintf("\noutput coefficients  : regression_coefs_%d.csv\n", year))

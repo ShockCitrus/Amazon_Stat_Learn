@@ -55,6 +55,11 @@ Input data and generated CSVs are local only and gitignored.
   (D016); joins use base `match()` and outputs use `write.csv()`. Necessary
   helpers outside the labs are flagged in each script header and in
   `docs/decisions.md` (D012, D016).
+- **Figures: all pipeline figures use `ggplot2`** (in lab scope, no scope flag
+  needed), including diagnostics and trees; do not use base-graphics plotting
+  calls. Prepare plot data as data frames and draw with geoms/facets. Save with
+  `png()` + `print()` + `dev.off()` into `report/figures/`, never `ggsave`.
+  See D032.
 - Never commit CSV or generated data to git — code only (small derived
   summaries only if truly needed).
 - One numbered script per analysis stage; set `set.seed(...)` for anything
