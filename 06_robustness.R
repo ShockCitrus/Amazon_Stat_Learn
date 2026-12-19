@@ -1,9 +1,8 @@
 # ==============================================================================
-# 06_robustness.R
-# Internal Question 6: Do our 2021 order rates and underestimator findings hold
+# Question 6: Do our 2021 order rates and underestimator findings hold
 # up in 2022, or were they a one-year quirk?
 #
-# Hypothesis: Since `survey.csv` has no timestamp, checking 2022 (`customers_2022.csv`)
+# We expect that, since `survey.csv` has no timestamp, checking 2022 (`customers_2022.csv`)
 # should show similar monthly order rates, comparable underestimator shares, and
 # high cross-year stability for customers active in both years.
 # ==============================================================================
@@ -83,6 +82,6 @@ print(table(Year2021 = both_years$underestimator_2021, Year2022 = both_years$und
 
 write.csv(robust_table, "robustness_2022.csv", row.names = FALSE)
 
-# Takeaway: Ordering dipped slightly from 2021 to 2022 (3.47 -> 3.33 orders/month),
+# Ordering dipped slightly from 2021 to 2022 (3.47 -> 3.33 orders/month),
 # lowering prevalence from 8.8% to 6.5%, while 4,133 of 4,390 defined overlapping
 # customers kept the exact same status—confirming our conclusions are stable.
