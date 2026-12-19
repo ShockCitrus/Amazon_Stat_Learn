@@ -211,6 +211,64 @@ generated numerical tables were checked byte-for-byte against the previous run
 and writes `NA` strings); the merged CSV was checked row-by-row semantically
 and is unchanged. Only the two refactored figure files changed appearance.
 
+## D017 (2026-12-17) — Correctness fixes for tree pruning, exploratory shipping and report consistency
+
+A full audit of scripts, reports and docs found and corrected several issues:
+
+- `04_classification.R`: the 1-SE tree rule now picks the largest acceptable CP
+  (the simplest tree, here a single root at CP = 0.0043) instead of the most
+  complex acceptable tree; the tree plot handles the root-only tree. Report
+  tables, figures and text now reflect the root-only tree (AUC = 0.500).
+- `07_explore.R`: empty/NA `Shipping Address State` is treated as missing
+  rather than as out-of-state shipping (which had inflated the other-state
+  share and its under-report odds ratio); about 4.8% of 2021 item rows have a
+  blank state (8,589 of them gift cards/wraps, plus downloadable games, e-books
+  and some food), and the reports now flag that this missingness is assumed
+  unrelated to reporting error; empty ASIN codes are excluded from
+  repeat-purchase measures; single-row customers have category entropy per row
+  set to 0; actual order rate exactly equal to 10/month is classified as
+  `5-10` (consistent with D011's strict `>10` cutoff); "Prefer not to say" for
+  diabetes/wheelchair is coded as missing. The script also now computes the
+  stratified any-misreport test AUC, the 2022 spend change and the median
+  per-customer relative order-rate change reported in Part II.
+- Reports (`report/explore.md`, `report/final_report.md`,
+  `report/final_report_5p.md`, `report/report.md`) were updated to the
+  reproducible outputs: any-misreport test AUC is 0.638 (not 0.732), other-state
+  shipping is not associated with under-reporting once missing states are
+  fixed, and all numerical tables/captions were refreshed. The duplicated
+  paragraph, stale K=1..10 caption, wrong `final_report.pdf` citation and
+  script-map inputs/5-page report references were also fixed.
+- `merge_datasets.R` now writes missing values as empty strings (`na = ""`),
+  matching the historical Python helper and avoiding literal `"NA"` round-trip
+  issues.
+
+*Why:* the report and pipeline must be internally consistent and reproducible;
+these corrections remove coding errors and stale claims discovered in the
+audit.
+
+A second audit pass added four fixes to the same change set:
+
+- `07_explore.R` wrote `explore_metrics_2021.csv` before the 2022 columns were
+  added, so the saved file lacked `other_any`, `opm22`, `delta_opm`, `spend22`
+  and `delta_spend`; the write is now the last step before reporting.
+- 2021 customers without a 2022 row (102 have no 2022 purchases) are treated
+  as 0 orders and \$0 spend instead of being dropped, matching the zero-inflated
+  reading used elsewhere ("no purchase rows means no purchases"). Reported
+  2022 medians changed accordingly (relative order-rate change −3.7%/−6.9%,
+  spend change −\$124/−\$28); the saved CSV now carries all 2022 columns for
+  downstream checks.
+- `repeat_row_share` now divides by the number of valid-ASIN rows instead of
+  all priced rows, so the numerator and denominator cover the same rows (no
+  numeric change: the affected customers have no valid ASINs and get `NA`).
+- `merge_datasets.R` prints the number of matched customers, not the total
+  number of purchase customers, in its "customers matched" log line.
+- The manual AUC helper in `04_classification.R` and `07_explore.R` now orders
+  ROC points by `(FPR, TPR)` so tied FPRs are handled correctly (no numeric
+  change on the current data, which has no tied probabilities).
+
+*Why:* each fix removes a silent inconsistency between what the code saves,
+what it reports and what the reports claim; none changes a headline result.
+
 ## D018 (2026-12-19) — Project review agent suite and model split
 
 Added a shared review suite in `.opencode/agents/`:
@@ -303,3 +361,122 @@ was taught/seen in class labs.
 - Other reviewers/fixers keep their domains but consult the same references so
   suggested fixes stay within course-lab idioms; they flag obvious alignment
   issues without turning valid method choices into bugs.
+
+## D022 (2026-12-19) — R script headers/comments follow `Context/Code-20261219`
+
+During the 2026-12-19 review rewrite, the headers and inline comments of
+`merge_datasets.R`, `01`-`07` and `run_all.R` were rewritten to the style of the
+resampling lab scripts in `Context/Code-20261219/`:
+
+- Short plain `#` comments and concise `# ====` / `# ----` section dividers; no
+  essay-style banners and no multi-paragraph scope notes.
+- Each numbered script keeps line 2 as the D015 part label
+  (`Part I (proposal, confirmatory) — Stage NN:` or `Part II (exploratory, not
+  in the original proposal) — Stage 07:`), then one purpose line, one `Usage:`
+  line with the exact CLI defaults, and one compact scope line listing the
+  helpers actually used outside the labs (now including the `normalizePath`
+  output guards, `commandArgs`/`system2` CLI plumbing and `dir.create` for
+  figures).
+- Feature/model definitions moved next to the code that uses them (feature list
+  by `feature_vars`, K rationale by the K choice, the D011 underestimator rule
+  as a short comment by `upper_map`), and short explanatory comments added by
+  earlier fixes are kept to one line.
+
+No code logic, seeds, printed strings or outputs changed. `docs/script-map.md`
+and `README.md` remain the place for the stage overview and definitions. This
+supersedes no earlier decision.
+
+## D023 (2026-12-19) — `data.table` statements in D004/D012 are void per D016
+
+D004 and D012 describe an early `data.table` read/join/write implementation of
+`merge_datasets.R`/`01_build_dataset.R` (~"only uses `data.table` for
+joining/writing"). D016 refactored the whole pipeline to base R (`read.csv()`,
+`match()` joins, `write.csv()`) and no `data.table` call remains (checked by
+`tests/`). The `data.table` statements in D004 and D012 are therefore void; the
+`data.table::fread` ban itself still stands. The historical entries are left
+unchanged (append-only).
+
+## D024 (2026-12-19) — Part II is no longer local-only
+
+`07_explore.R` and `report/explore.md` are now part of the shared repository and
+the integrated two-part report (D014); they are no longer developed on a
+personal branch. This supersedes the "local-only `diego_explore` branch"
+branch-status claim in D013 — D013's analytical content (exploratory reframing,
+volume window, main effects) still stands.
+
+## D025 (2026-12-19) — CI hardening
+
+`.github/workflows/checks.yml` hardened:
+
+- The parse step passes file names as arguments to `Rscript` (read NUL-separated,
+  not interpolated into R source), so names with spaces or quotes are safe.
+- The data guard checks a denylist of data extensions (`csv`, `tsv`, `psv`,
+  `rds`, `rda`, `rdata`, `parquet`, `feather`, `json`, `sas7bdat`, `xlsx/xls`)
+  and now runs on pushes to `main`/`dev` as well as pull requests; on push the
+  whole pushed range (`github.event.before`..`HEAD`, falling back to `--root`
+  for a new branch) is checked, and file names are read NUL-separated.
+- `bash -n` checks the report build scripts and the `tests/test_*.R` suite runs
+  in CI.
+- `.gitignore` covers LaTeX intermediates (`report/*.aux`, `*.log`, `*.toc`,
+  `*.out`, `*.fls`, `*.fdb_latexmk`) and `*.Rout`.
+
+## D026 (2026-12-19) — Lightweight `tests/` encode definitions and report consistency
+
+Added a dependency-free base-R test suite (`Rscript tests/run_tests.R`):
+
+- `tests/test_helpers.R` pins the D011 `underestimator` boundary, the D017
+  actual-rate binning (exactly 10/month -> `5-10`), the blank-shipping-state and
+  blank-ASIN handling, the single-row entropy rule, the "Prefer not to say"
+  diabetes/wheelchair coding, the metric zero-denominator/AUC guards, seeded
+  splits, the multinomial convergence stop, and that the mirrored code snippets
+  are still present in the scripts (drift guard, D030).
+- `tests/test_consistency.R` checks report text consistency, that
+  `docs/script-map.md` mentions every root script, the D015 part label on line 2,
+  the `run_all.R` stage order (and its description in README/script-map/
+  final report), no `data.table`/`fread` call and `write.csv(row.names = FALSE)`.
+
+The helper copies mirror the scripts verbatim, so they must be kept in sync
+whenever those scripts change.
+
+## D029 (2026-12-19) — Report-consistency corrections in the review rewrite
+
+The 2026-12-19 rewrite reconciled the reports with the reproducible outputs:
+
+- Account-sharing odds ratios are 2.34-4.35 for the Part I binary
+  `underestimator` model, and 2.09-3.20 for the Part II any-misreport model;
+  the two ranges are not interchangeable.
+- Income contrasts in reports are stated against the `$150,000 or more`
+  reference (lower income groups have lower misreport odds). Part II
+  (`07_explore.R`) and stage 05 set this reference explicitly; stage 04 keeps
+  the alphabetical factor order (`$100,000 - $149,999` reference) because
+  re-encoding the levels changes the seeded random forest and would require a
+  committed re-run of the Part I outputs.
+- Actual order rate exactly equal to 10/month is binned as `5-10` (D017), the
+  2022 order-rate delta is reported by direction, undefined metrics are `NA`
+  (not NaN/Inf), the single-item count is 85 in total (83 with a defined
+  `underestimator`), Factor1 is labelled by its loadings (price level /
+  high-ticket), and the small-cell caveat (D028) is restated.
+- The shipped `classification_results_2021.csv` reports random-forest AUC 0.692
+  (specificity 0.998, precision 0.000). A re-run in a different R session gave
+  0.683 because the forest draws from the session RNG; the report's 0.67-0.68
+  range covers both, and the committed CSVs are regenerable with
+  `Rscript 04_classification.R`.
+
+## D028 (2026-12-19) — Small-cell privacy caveat
+
+Cells with fewer than about 10 respondents (especially solo-household shock
+cells) are indicative only and are not interpreted. The survey microdata are not
+published, so these counts are treated as non-identifying.
+
+## D030 (2026-12-19) — Plumbing, guards and test drift detection in the review rewrite
+
+- `02_features.R` no longer takes the unused `customers_<year>.csv` path
+  argument (`Rscript 02_features.R [year] [items.csv] [orders.csv]
+  [features.csv]`); outputs were verified byte-identical.
+- `merge_datasets.R`, `01_build_dataset.R`, `02_features.R` and
+  `03_clustering.R` refuse to write an output over an input file
+  (`check_output_path()`), and `04`-`07` gained small input checks (unique ids,
+  unparseable dates/prices, unexpected survey answers, factor coverage) so a
+  stale intermediate file fails loudly instead of silently shrinking a table.
+- `tests/test_helpers.R` now also fails if the code snippets it mirrors are no
+  longer present in `01`, `04` or `07` (drift guard).

@@ -60,7 +60,7 @@ merge or push to `dev`/`main` without his confirmation.
 ```r
 # from the repository root; needs local survey.csv and amazon-purchases.csv
 Rscript run_all.R      # Part I
-Rscript 07_explore.R   # Part II; needs the 01-03 outputs for 2021 and 2022
+Rscript 07_explore.R   # Part II; needs 01 2021/2022, 02-03 2021, amazon_2021/2022.csv
 ```
 
 ```sh

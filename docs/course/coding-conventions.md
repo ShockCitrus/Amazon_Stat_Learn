@@ -143,13 +143,17 @@ once on untouched test set.
   `glmnet`, `leaps`, `nnet`, `class::knn`, `boot` (loaded only).
 - **Example projects only (not lab default)**: `caret`
   (`createDataPartition`, `train`, `confusionMatrix`, `trainControl`),
-  `tidyverse` verbs broadly (`mutate`, `across`, `rename`, `recode`, `%>%`),
-  `factoextra` (`fviz_nbclust`, `fviz_pca*`), `psych`, `corrplot`, `gridExtra`,
-  `plot3D`, `rpart.plot`, `pROC`, `ROCR`, `boot::boot`/`boot.ci`, `skimr`,
-  `VIM`, `forcats`, `neuralnet`, `xgboost`, `gbm`, `randomForest`, `e1071`,
-  `mclust`, `cluster`, `glmnet`, `MASS`, `rpart`, `outliers`, `dplyr`, etc.
-  Code in the example HTMLs also uses `library(tidyverse)` + `ggsave` and
-  `knitr`/R Markdown chunks; do not copy those imports into the repo pipeline.
+  `tidyverse` verbs beyond the S1 subset (`mutate`, `across`, `rename`,
+  `recode`) and `library(tidyverse)` imports, `factoextra` (`fviz_nbclust`,
+  `fviz_pca*`), `psych`, `corrplot`, `gridExtra`, `plot3D`, `rpart.plot`,
+  `pROC`, `ROCR`, `boot::boot`/`boot.ci`, `skimr`, `VIM`, `forcats`,
+  `neuralnet`, `xgboost`, `outliers`. Code in the example HTMLs also uses
+  `library(tidyverse)` + `ggsave` and `knitr`/R Markdown chunks; do not copy
+  those imports into the repo pipeline. (`dplyr` itself is in the lab scope;
+  only the verbs outside the S1 subset are example-only. Packages listed above
+  as lab scope — `MASS`, `cluster`, `mclust`, `e1071`, `rpart`,
+  `randomForest`, `gbm`, `glmnet` — appear in the example projects too, but
+  are taught in the labs, so they stay in the lab-scope list.)
 
 ## Repository-specific non-negotiables (from `AGENTS.md` / D016)
 

@@ -18,6 +18,7 @@ check. Full proposal: `docs/proposal.pdf`.
 | 2022 order-rate robustness check | `06_robustness.R` | done |
 | Exploratory calibration / reporting-bias analysis (Part II, separate) | `07_explore.R` | done |
 | Integrated two-part report | `report/final_report.md` → `report/report.pdf` | done |
+| Condensed five-page report | `report/final_report_5p.md` → `report/report_5p.pdf` | done |
 
 `run_all.R` runs Part I (`01`-`05` for 2021, `01` for 2022, then `06`).
 `README.md` has the data description and research question; `CONTRIBUTING.md`
@@ -30,7 +31,7 @@ every script to its inputs, outputs and Part I/Part II role.
 # from the repository root; requires local survey.csv and amazon-purchases.csv
 Rscript merge_datasets.R        # -> amazon_merged.csv (full history, item level)
 Rscript run_all.R               # Part I: 01-05 for 2021, 01 for 2022, then 06
-Rscript 07_explore.R            # Part II: needs the 01-03 outputs for both years
+Rscript 07_explore.R            # Part II: needs 01 2021/2022, 02-03 2021, amazon_2021/2022.csv
 
 # individual stages
 Rscript 01_build_dataset.R      # -> amazon_2021.csv, customers_2021.csv
@@ -39,6 +40,7 @@ Rscript 01_build_dataset.R 2022 # robustness year -> amazon_2022.csv, customers_
 
 ```sh
 ./report/build_pdf.sh           # rebuild report/report.pdf (pandoc + XeLaTeX)
+./report/build_pdf_5p.sh        # rebuild report/report_5p.pdf (pandoc + XeLaTeX)
 ```
 
 Input data and generated CSVs are local only and gitignored.
