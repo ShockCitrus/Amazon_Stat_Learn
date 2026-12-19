@@ -1,14 +1,14 @@
 # ==============================================================================
-# 05_regression.R
-# Internal Question 5: Does losing track of order frequency lead to higher
+# Question 5: Does losing track of order frequency lead to higher
 # dollar spending per order (or smaller everyday orders)?
 #
-# Hypothesis: If underestimating comes from routine small purchases rather than
+# We expect that if underestimating comes from routine small purchases rather than
 # big-ticket splurges, underestimators will show equal or LOWER spend per order
 # once income, household size, account sharing, and reported frequency are held
 # fixed.
 #
-# Model Justification: `avg_spend_per_order` is a continuous dollar outcome, so
+# We also justify this by the following
+# variables`avg_spend_per_order` is a continuous dollar outcome, so
 # OLS linear regression (`lm()`, Iris lab) directly estimates the dollar gap
 # with 95% CIs while controlling for baseline demographics and habits. Redundant
 # residualized-`overspending` regressions and tiny 6-cell subgroup interactions
