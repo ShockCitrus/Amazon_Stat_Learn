@@ -1,9 +1,8 @@
 # ==============================================================================
-# 02_features.R
-# Internal Question 2: Can we capture shopping style without leaking total order
+# Question 2: Can we capture shopping style without leaking total order
 # volume, and reduce those correlated metrics into clean latent dimensions?
 #
-# Hypothesis: Averaging per-order/per-item metrics avoids mechanical correlation
+# We expect that averaging per-order/per-item metrics avoids mechanical correlation
 # with `n_orders`, and a 2-factor varimax Factor Analysis (like the Wine lab)
 # will separate price level from basket size/variety cleanly.
 # ==============================================================================
@@ -126,5 +125,5 @@ scores$customer_id <- features_complete$customer_id
 features <- merge(order_features, scores, by = "customer_id", all.x = TRUE, sort = FALSE)
 write.csv(features, paste0("features_", year, ".csv"), row.names = FALSE)
 
-# Takeaway: Two varimax factors explain 77.5% of variance without leaking order
+# Two varimax factors explain 77.5% of variance without leaking order
 # volume, giving us `factor1` and `factor2` for clustering and classification next.
