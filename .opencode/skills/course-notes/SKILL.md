@@ -1,0 +1,36 @@
+---
+name: course-notes
+description: Loads the project's shared statistical-learning reference notes (course R coding conventions, concepts for resampling, PCA/FA/clustering, classification and regression, and worked example projects) before writing or reviewing analysis code or explaining methodology.
+---
+
+# Course reference notes
+
+Before doing substantive statistical-learning or R analysis work on this
+project, read the relevant notes in `docs/course/` (relative to repo root).
+
+1. Start at [docs/course/README.md](../../../docs/course/README.md) for the
+   index and the three code layers (course-lab scope, example-project code,
+   repo pipeline rules).
+2. Read the topic note(s) that match the task:
+   - R style, syntax, packages, resampling idioms:
+     [coding-conventions.md](../../../docs/course/coding-conventions.md)
+   - resampling / overfitting / bias–variance / validation / CV / bootstrap:
+     [concepts-resampling.md](../../../docs/course/concepts-resampling.md)
+   - PCA, factor analysis, clustering:
+     [concepts-unsupervised.md](../../../docs/course/concepts-unsupervised.md)
+   - classification, trees, ensembles, model selection:
+     [concepts-supervised.md](../../../docs/course/concepts-supervised.md)
+   - linear regression, subset selection, regularisation, flexible regression:
+     [concepts-regression.md](../../../docs/course/concepts-regression.md)
+   - worked analysis workflows:
+     [examples-project1-airline.md](../../../docs/course/examples-project1-airline.md),
+     [examples-churn-case-study.md](../../../docs/course/examples-churn-case-study.md)
+3. For exact "is this R construct seen in the course labs?" questions, also
+   consult the global `r-course-scope` skill (`references/index.md`).
+4. Follow repository non-negotiables in `AGENTS.md` (`docs/decisions.md` D016):
+   base `read.csv()`/`write.csv()`, never `data.table::fread()` or
+   `data.table` in the pipeline, `set.seed()` for stochastic steps, no CSV in
+   git. Keep new analysis code within course-lab scope unless Diego approves a
+   helper outside it.
+
+Do not copy raw course files into the repository or commit `Context/`.

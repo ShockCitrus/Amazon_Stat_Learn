@@ -210,3 +210,27 @@ generated numerical tables were checked byte-for-byte against the previous run
 (`customers` CSVs compared by value because base `write.csv()` quotes fields
 and writes `NA` strings); the merged CSV was checked row-by-row semantically
 and is unchanged. Only the two refactored figure files changed appearance.
+
+## D019 (2026-12-19) — Shared course reference notes under `docs/course/`
+
+Added curated Markdown summaries of the new course materials Diego supplied in
+`Context/` (2026-12-19 batch): Ch2–Ch5 statistical-learning concepts (resampling
+and evaluation, unsupervised learning, supervised learning, regression and
+prediction), coding conventions from the lab scripts and example projects, and
+content summaries of the two worked examples (airline satisfaction Project 1 and
+the Telco churn case study).
+
+- Shared notes live in `docs/course/` with index `docs/course/README.md`;
+  `AGENTS.md` and `.opencode/skills/course-notes/` point agents there.
+- The global `r-course-scope` skill remains the exact index of R constructs
+  seen in course lab code (D009/D010); it now also ingests the new
+  `Context/Code-20261219/` resampling lab scripts and their raw copies live in
+  `~/.local/share/opencode/r-course-scope/materials/`, never in the repo.
+- Raw course files (`Context/` PDFs, HTMLs and lab scripts) are **not**
+  committed; only the distilled notes are shared. Example-project code
+  (`caret`, `factoextra`, `psych`, `pROC`, etc.) is recorded as content
+  reference, not as repo/lab default style.
+
+*Why:* agents need durable, discoverable memory of the course concepts,
+conventions and worked examples without bloating the repo with raw course
+material or mixing example-project packages into the pipeline (D012/D016).

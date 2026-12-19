@@ -21,3 +21,6 @@ renv/sandbox/
 
 # Personal/local agent state (not shared)
 .opencode/local/
+
+# Raw course materials (local only; summaries live in docs/course/)
+Context/
