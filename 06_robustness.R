@@ -1,19 +1,13 @@
 #!/usr/bin/env Rscript
-# Part I (proposal, confirmatory) — Stage 06: 2022 robustness check of order
-# rates and underestimator prevalence.
+# Part I (proposal, confirmatory) — Stage 06: 2022 order-rate robustness check.
+# Purpose: compare 2021 and 2022 order rates and underestimator prevalence for
+# the same survey answers (the survey has no timestamp, D007, so we cannot check
+# when respondents answered). Order rates only; full models are not re-run.
 #
-# The proposal asks to check 2022 order rates "just in case habits changed in
-# between". The survey has no timestamp (docs/decisions.md D007), so we cannot
-# check when respondents answered relative to 2021; here we compare the 2021
-# and 2022 customer-level order rates from stage 01 and how the same survey
-# answers classify customers in each year. Full models are not re-run on 2022
-# (agreed with Diego); this is an order-rate robustness check only.
+# Usage: Rscript 06_robustness.R [customers_2021.csv] [customers_2022.csv]
 #
-# Usage:
-#   Rscript 06_robustness.R [customers_2021.csv] [customers_2022.csv]
-#
-# R scope note: base R constructs from the course labs; `match`/`write.csv`/
-# `sprintf` are necessary lookup/I/O helpers outside lab code.
+# Scope note: outside the labs: `commandArgs`/`sprintf` (CLI), `match` (lookup),
+# `write.csv`.
 
 args <- commandArgs(trailingOnly = TRUE)
 c2021_path <- if (length(args) >= 1) args[1] else "customers_2021.csv"
@@ -28,7 +22,16 @@ d2021 <- read.csv(c2021_path, check.names = FALSE, stringsAsFactors = FALSE,
 d2022 <- read.csv(c2022_path, check.names = FALSE, stringsAsFactors = FALSE,
                   colClasses = c("Survey ResponseID" = "character"))
 
+# ---- Per-year summaries ----
 summarise_year <- function(d, year) {
+  # Required fields must be complete: sum()/mean() would otherwise propagate NA.
+  req <- c("n_orders", "orders_per_month", "solo_account", "solo_household")
+  n_missing <- vapply(req, function(v) sum(is.na(d[[v]])), integer(1))
+  if (any(n_missing > 0)) {
+    stop(sprintf("year %d: missing values in required fields: %s", year,
+                 paste(sprintf("%s (%d)", names(n_missing)[n_missing > 0],
+                               n_missing[n_missing > 0]), collapse = ", ")))
+  }
   defined <- !is.na(d$underestimator)
   data.frame(
     Year = year,
@@ -51,11 +54,16 @@ summarise_year <- function(d, year) {
   )
 }
 
+# ---- Output ----
 robust_table <- rbind(summarise_year(d2021, 2021L), summarise_year(d2022, 2022L))
 cat("Order rates and underestimator prevalence by year:\n")
 print(robust_table, row.names = FALSE)
 
-# Same customers in both years: cross-tab of underestimator status.
+# Same customers in both years: underestimator cross-tab.
+if (anyDuplicated(d2021[["Survey ResponseID"]]) ||
+    anyDuplicated(d2022[["Survey ResponseID"]])) {
+  stop("customers files must have one row per Survey ResponseID")
+}
 common_ids <- unique(d2021[["Survey ResponseID"]][
   d2021[["Survey ResponseID"]] %in% d2022[["Survey ResponseID"]]])
 d2021_common <- d2021[match(common_ids, d2021[["Survey ResponseID"]]), ]

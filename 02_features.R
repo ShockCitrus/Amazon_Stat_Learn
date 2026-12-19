@@ -1,46 +1,39 @@
 #!/usr/bin/env Rscript
-# Part I (proposal, confirmatory) — Stage 02: per-order features and factor
-# analysis.
+# Part I (proposal, confirmatory) — Stage 02: per-order features + factor analysis.
+# Purpose: build per-order/per-item buying-style features (never totals, so order
+# volume does not leak) and a varimax factor analysis of their standardised scores.
 #
-# The proposal warns against using total annual spend or total categories as
-# features because they grow mechanically with the number of orders and would
-# leak order volume. We therefore build per-order / per-item intensity features:
+# Usage: Rscript 02_features.R [year] [items.csv] [orders.csv] [features.csv]
+# Defaults: 2021, amazon_<year>.csv, orders_<year>.csv, features_<year>.csv
 #
-#   avg_spend_per_order   mean spend (price * quantity) per order
-#   items_per_order       mean number of item rows per order
-#   categories_per_order  mean number of distinct categories per order
-#   avg_item_price        mean item price (per item row)
-#   sd_item_price         standard deviation of item price
-#   pct_cheap_items       share of item rows priced under $15
-#
-# An order is one distinct Order Date for a customer (same definition as stage
-# 01). We then run a maximum-likelihood factor analysis on the standardised
-# features (as in the course wine lab) to get interpretable buying-style scores.
-#
-# Usage:
-#   Rscript 02_features.R [year] [items.csv] [customers.csv] [orders.csv] [features.csv]
-#
-# Defaults: 2021, amazon_<year>.csv, customers_<year>.csv, orders_<year>.csv,
-#           features_<year>.csv
-#
-# R scope note: base R + dplyr verbs seen in the course labs; `as.Date`,
-# `match`, `write.csv`, `sprintf` and `unclass` (extract factor loadings) are
-# necessary I/O/lookup/helper constructs outside the lab code.
+# Scope note: outside the labs: `commandArgs`/`sprintf` (CLI), `as.Date`, `match`
+# (lookup), `unclass` (loadings), `normalizePath` (output guards), `write.csv`.
 
 suppressPackageStartupMessages(library(dplyr))
 
 args <- commandArgs(trailingOnly = TRUE)
-year           <- if (length(args) >= 1) as.integer(args[1]) else 2021L
-items_path     <- if (length(args) >= 2) args[2] else sprintf("amazon_%d.csv", year)
-customers_path <- if (length(args) >= 3) args[3] else sprintf("customers_%d.csv", year)
-orders_path    <- if (length(args) >= 4) args[4] else sprintf("orders_%d.csv", year)
-features_path  <- if (length(args) >= 5) args[5] else sprintf("features_%d.csv", year)
+year          <- if (length(args) >= 1) as.integer(args[1]) else 2021L
+items_path    <- if (length(args) >= 2) args[2] else sprintf("amazon_%d.csv", year)
+orders_path   <- if (length(args) >= 3) args[3] else sprintf("orders_%d.csv", year)
+features_path <- if (length(args) >= 4) args[4] else sprintf("features_%d.csv", year)
 
 if (is.na(year)) stop("year must be a 4-digit calendar year, e.g. 2021")
 if (!file.exists(items_path)) stop(paste(items_path, "was not found (run 01_build_dataset.R first)"))
 
-# Read item-level rows with base read.csv (fread corrupts quoted titles; see
-# docs/decisions.md D004). Only the five transaction columns are used.
+# Refuse to write an output over an input file.
+check_output_path <- function(output_path, input_paths) {
+  out <- normalizePath(output_path, mustWork = FALSE)
+  for (in_path in input_paths) {
+    if (out == normalizePath(in_path, mustWork = FALSE)) {
+      stop(sprintf("Output path '%s' is also an input file; refusing to overwrite it",
+                   output_path))
+    }
+  }
+}
+check_output_path(orders_path, items_path)
+check_output_path(features_path, c(items_path, orders_path))
+
+# Item-level rows; only the transaction columns are used.
 items <- read.csv(items_path, check.names = FALSE, stringsAsFactors = FALSE)
 items$price <- as.numeric(items[["Purchase Price Per Unit"]])
 items$quantity <- as.numeric(items$Quantity)
@@ -90,6 +83,9 @@ item_features <- items %>%
   ) %>%
   as.data.frame()
 
+# Free the large item-level table before modelling (peak memory).
+rm(items)
+
 # Base-R lookup by customer id (match outside lab scope, needed to avoid a join).
 idx <- match(order_features$customer_id, item_features$customer_id)
 order_features$avg_item_price <- item_features$avg_item_price[idx]
@@ -97,10 +93,13 @@ order_features$sd_item_price <- item_features$sd_item_price[idx]
 order_features$pct_cheap_items <- item_features$pct_cheap_items[idx]
 order_features$n_item_rows_total <- item_features$n_item_rows_total[idx]
 
+# Variables used: per-order / per-item intensities only (no totals, so order
+# volume does not leak into the predictors).
 feature_vars <- c("avg_spend_per_order", "items_per_order",
                   "categories_per_order", "avg_item_price",
                   "sd_item_price", "pct_cheap_items")
 
+# ---- Features ----
 cat(sprintf("year                  : %d\n", year))
 cat(sprintf("orders                : %s\n", format(nrow(orders), big.mark = ",")))
 cat(sprintf("customers             : %s\n", format(nrow(order_features), big.mark = ",")))
@@ -108,14 +107,15 @@ complete_row <- rep(TRUE, nrow(order_features))
 for (v in feature_vars) complete_row <- complete_row & !is.na(order_features[[v]])
 cat(sprintf("missing features      : %s customers with any NA\n", sum(!complete_row)))
 
-# Complete rows for the factor analysis (sd is NA for one-item customers).
+# ---- Factor analysis ----
+# Complete rows only (sd_item_price is NA for single-item customers).
 features_complete <- order_features[complete_row, , drop = FALSE]
 X <- scale(as.matrix(features_complete[, feature_vars]))
 cat(sprintf("complete for FA       : %s\n", format(nrow(X), big.mark = ",")))
 cat("\nCorrelation matrix of features:\n")
 print(round(cor(X), 2))
 
-# Number of factors: run 2 and 3 factors (course lab uses 3) and inspect.
+# Compare 2 and 3 factors (course lab uses 3).
 fa2 <- factanal(X, factors = 2, rotation = "varimax", scores = "regression")
 fa3 <- factanal(X, factors = 3, rotation = "varimax", scores = "regression")
 
@@ -142,8 +142,8 @@ write.csv(fa_summary, sprintf("fa_summary_%d.csv", year), row.names = FALSE)
 cat("\nVariance explained by solution:\n")
 print(fa_summary)
 
-# Chosen solution: 2 factors (clean price-level vs basket-size/variety split;
-# 3 factors adds a weak third factor with little variance explained).
+# Chosen: 2 factors (clean price-level vs basket-size/variety split; the third
+# factor adds little variance).
 K_FACTORS <- 2
 fa_fit <- if (K_FACTORS == 2) fa2 else fa3
 scores <- as.data.frame(fa_fit$scores)

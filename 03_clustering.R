@@ -1,25 +1,15 @@
 #!/usr/bin/env Rscript
-# Part I (proposal, confirmatory) — Stage 03: k-means buying-style profiles and
-# the underestimator link.
+# Part I (proposal, confirmatory) — Stage 03: k-means buying-style profiles.
+# Purpose: cluster customers on the standardised stage-02 features (no totals, so
+# no order-volume leak), choose K with an elbow plot and silhouette widths, then
+# test whether underestimators concentrate in a profile (full and solo subsets).
 #
-# Following the proposal, we cluster customers on the standardised per-order
-# features from stage 02 (no total-volume variables, so no order-count leak):
-#   avg_spend_per_order, items_per_order, categories_per_order,
-#   avg_item_price, sd_item_price, pct_cheap_items
-# The course lab chooses K with an elbow plot and silhouette widths. We then
-# check whether underestimators concentrate in a "low-price, high-variety"
-# profile, overall and inside the solo-account subset (and solo account +
-# solo household). Bootstrap percentile CIs (course S1) summarise the
-# underestimator share per cluster.
-#
-# Usage:
-#   Rscript 03_clustering.R [year] [features.csv] [customers.csv] [clusters.csv]
-#
+# Usage: Rscript 03_clustering.R [year] [features.csv] [customers.csv] [clusters.csv]
 # Defaults: 2021, features_<year>.csv, customers_<year>.csv, clusters_<year>.csv
 #
-# R scope note: base R + cluster package constructs from the course labs;
-# `match`, `write.csv`, `png`/`dev.off` and `sprintf` are necessary lookup/I/O
-# helpers, not lab code.
+# Scope note: outside the labs: `commandArgs`/`sprintf` (CLI), `match` (lookup),
+# `normalizePath` (output guard), `dir.create` (figures), `png`/`dev.off`,
+# `write.csv`.
 
 suppressPackageStartupMessages(library(cluster))
 
@@ -34,11 +24,24 @@ for (p in c(features_path, customers_path)) {
   if (!file.exists(p)) stop(paste(p, "was not found (run earlier stages first)"))
 }
 
+# Refuse to write an output over an input file.
+check_output_path <- function(output_path, input_paths) {
+  out <- normalizePath(output_path, mustWork = FALSE)
+  for (in_path in input_paths) {
+    if (out == normalizePath(in_path, mustWork = FALSE)) {
+      stop(sprintf("Output path '%s' is also an input file; refusing to overwrite it",
+                   output_path))
+    }
+  }
+}
+check_output_path(clusters_path, c(features_path, customers_path))
+
 features <- read.csv(features_path, check.names = FALSE, stringsAsFactors = FALSE,
                      colClasses = c(customer_id = "character"))
 customers <- read.csv(customers_path, check.names = FALSE, stringsAsFactors = FALSE,
                       colClasses = c("Survey ResponseID" = "character"))
 
+# Same six features as stage 02 (no totals, so no order-volume leak).
 feature_vars <- c("avg_spend_per_order", "items_per_order",
                   "categories_per_order", "avg_item_price",
                   "sd_item_price", "pct_cheap_items")
@@ -60,6 +63,7 @@ cat(sprintf("customers clustered   : %s of %s (complete features)\n",
             format(nrow(clust_data), big.mark = ","),
             format(nrow(features), big.mark = ",")))
 
+# ---- K choice ----
 # Elbow plot: within-cluster sum of squares for K = 1..8.
 set.seed(16487)
 wcss <- numeric(8)
@@ -70,27 +74,29 @@ for (k in 1:8) {
 cat("\nWCSS by K:\n")
 print(round(wcss, 0))
 
-# Silhouette comparison for K = 2..6 on the Euclidean distance matrix.
+# Silhouette for K = 2..6; the K = 3 fit is reused for the final profiles.
 d <- dist(X_scaled)
 sil_width <- numeric(5)
 k_compare <- 2:6
-set.seed(16487)
+km3 <- NULL
 for (j in seq_along(k_compare)) {
-  set.seed(16487)  # same starting point for each K, so K = 3 matches the final fit
+  set.seed(16487)  # same starting point for each K
   fit_k <- kmeans(X_scaled, centers = k_compare[j], nstart = 50)
   sil_k <- silhouette(fit_k$cluster, d)
   sil_width[j] <- mean(sil_k[, "sil_width"])
+  if (k_compare[j] == 3) {
+    km3 <- fit_k      # chosen fit, reused below instead of refitting
+    sil_km3 <- sil_k  # its silhouette, reused for the figure
+  }
 }
 sil_table <- data.frame(K = k_compare, MeanSilhouette = round(sil_width, 3))
 cat("\nMean silhouette width by K:\n")
 print(sil_table)
 
-# Chosen K = 3: interpretable three-profile structure (high-variety cheap
-# baskets, high-ticket orders, small low-ticket orders); silhouette is close to
-# the K = 2 maximum and the elbow bends around K = 3.
+# Chosen K = 3: three interpretable profiles (high-variety cheap baskets,
+# high-ticket orders, small low-ticket orders); silhouette close to the K = 2
+# maximum and the elbow bends around K = 3.
 K <- 3
-set.seed(16487)
-km3 <- kmeans(X_scaled, centers = K, nstart = 50)
 
 clust_data$cluster <- km3$cluster
 cat("\nCluster sizes:\n")
@@ -107,8 +113,8 @@ profiles$n <- as.numeric(table(km3$cluster)[as.character(profiles$cluster)])
 cat("\nCluster profiles (original units):\n")
 print(round(profiles[, -1], 2))
 
-# Underestimator share by cluster, full sample and solo subsets, with bootstrap
-# percentile CIs (B = 2000, course S1 resampling style).
+# Underestimator share by cluster, full and solo subsets, bootstrap percentile
+# CIs (B = 2000).
 share_ci <- function(x, B = 2000) {
   x <- x[!is.na(x)]
   if (length(x) == 0) return(c(Share = NA, Lower = NA, Upper = NA, N = 0))
@@ -145,7 +151,8 @@ cat("\nCluster x underestimator (full sample):\n")
 print(table(Cluster = clust_data$cluster, Underestimator = clust_data$underestimator,
             useNA = "ifany"))
 
-# Save cluster membership and profiles (local CSV outputs, gitignored).
+# ---- Output ----
+# Cluster membership and profiles (local CSVs).
 write.csv(data.frame(customer_id = clust_data$customer_id,
                      cluster = clust_data$cluster),
           clusters_path, row.names = FALSE)
@@ -159,7 +166,6 @@ plot(1:8, wcss, type = "b", pch = 19, xlab = "Number of clusters K",
      ylab = "Within-cluster sum of squares", main = "K-means: elbow plot")
 dev.off()
 
-sil_km3 <- silhouette(km3$cluster, d)
 png(sprintf("report/figures/silhouette_%d.png", year), width = 800, height = 500)
 plot(sil_km3, main = "Silhouette plot: K-means (K = 3)", col = "grey20")
 dev.off()

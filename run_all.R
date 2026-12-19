@@ -1,13 +1,13 @@
 #!/usr/bin/env Rscript
-# Run the Part I (proposal, confirmatory) pipeline in order from the repository
-# root. Part II is exploratory and is run separately with `Rscript 07_explore.R`.
+# Part I (proposal, confirmatory) — orchestrate stages 01-06 from the repo root.
+# Purpose: run the Part I pipeline in order. Part II is exploratory and separate
+# (`Rscript 07_explore.R`).
 #
-# Usage:
-#   Rscript run_all.R
+# Usage: Rscript run_all.R
+# Needs local survey.csv and amazon-purchases.csv; each stage writes an
+# intermediate .csv (run from the repository root so the stages find them).
 #
-# Requires local survey.csv and amazon-purchases.csv (gitignored). Each stage
-# writes local CSVs (gitignored by *.csv) and report figures under
-# report/figures/; 06 prints the 2022 robustness comparison.
+# Scope note: outside the labs: `system2` (run each stage).
 
 run_stage <- function(script, args = character(0)) {
   cat("\n==>", script, paste(args, collapse = " "), "\n")
@@ -15,6 +15,7 @@ run_stage <- function(script, args = character(0)) {
   if (status != 0) stop(paste("stage failed:", script))
 }
 
+# ==== Part I stages ====
 run_stage("01_build_dataset.R", "2021")
 run_stage("02_features.R", "2021")
 run_stage("03_clustering.R", "2021")
