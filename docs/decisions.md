@@ -211,6 +211,40 @@ generated numerical tables were checked byte-for-byte against the previous run
 and writes `NA` strings); the merged CSV was checked row-by-row semantically
 and is unchanged. Only the two refactored figure files changed appearance.
 
+## D018 (2026-12-19) — Project review agent suite and model split
+
+Added a shared review suite in `.opencode/agents/`:
+
+- Five read-only reviewers (`security`, `correctness`, `performance`, `tests`,
+  `maintainability`), `mode: subagent` with `edit: deny`, reporting findings as
+  `P0`–`P3` with file/line evidence.
+- Five matching fixers with `edit: allow`, each scoped to its review domain.
+- A primary `reviewer-lead` that runs the five reviewers in parallel on the git
+  diff, consolidates/deduplicates findings by severity, and (when asked to fix)
+  dispatches fixers sequentially in this order: correctness → security →
+  performance → tests → maintainability. Fixers run sequentially because they
+  share the working tree; correctness comes first so later work builds on
+  correct behaviour, and maintainability/docs cleanup comes last to avoid churn.
+  After fixing, the reviewers are re-run to verify residual findings.
+
+Model split, chosen for cost/quality balance:
+
+- `performance-reviewer`, `tests-reviewer`, `maintainability-reviewer`:
+  `mistral/mistral-5-nano` (cheap, checklist/pattern review).
+- `correctness-reviewer`, `security-reviewer`: `mistral/mistral-5-flash`
+  (subtle statistical/security issues deserve more than nano).
+- `reviewer-lead` and all five fixers: `opencode/deepseek-v4.1-flash-free`
+  ("DeepSeek V4.1 Flash 1214 Free"), the newest available DeepSeek V4.1 Flash
+  and free, preferred over the paid beta `mistral/deepseek-v4-1-flash-1017`.
+  Code-editing agents get the stronger model.
+
+*Why:* keep the five parallel reviews inexpensive while giving the agents that
+edit the analysis code the strongest available model; the fixed hierarchy
+prevents fixers from overwriting each other and keeps fixes reviewable. The
+suite follows the project non-negotiables (course R scope, no
+`data.table`/`fread`, no CSV in git, D011/D017 definitions, append-only
+decisions).
+
 ## D019 (2026-12-19) — Shared course reference notes under `docs/course/`
 
 Added curated Markdown summaries of the new course materials Diego supplied in
@@ -244,3 +278,28 @@ outside the repo in `~/.local/share/opencode/r-course-scope/materials/` (see its
 `r-course-scope` skill continues to index only the R syntax; the repo notes
 capture the analysis content, results and workflow. `docs/course/README.md`,
 the `course-notes` skill and `AGENTS.md` link the new notes.
+
+## D021 (2026-12-19) — Review agents check soft course alignment
+
+Extended the review/fix agent suite (D018) so agents distinguish correctness
+from **course alignment**: code can be technically correct yet differ from what
+was taught/seen in class labs.
+
+- All review/fix agents now point to `docs/course/README.md`,
+  `docs/course/coding-conventions.md` and the global `r-course-scope` skill as
+  the reference for lab-taught constructs, idioms and packages.
+- `maintainability-reviewer` owns the primary course-alignment pass and reports
+  hard D012/D016 violations separately from soft alignment findings (valid but
+  non-class-taught packages/idioms/helper workflows). It labels valid
+  analytical-method differences that change results `decision-needed` instead
+  of calling them bugs.
+- `reviewer-lead` requires a course-alignment pass from reviewers, consolidates
+  hard violations vs soft alignment vs `decision-needed`, and passes soft
+  alignment findings to `maintainability-fixer`.
+- `maintainability-fixer` may align non-incorrect constructs to course-taught
+  equivalents only when outputs are unchanged; result-changing method changes
+  are reported back for Diego's decision and recorded as a new append-only
+  entry in `docs/decisions.md` if kept.
+- Other reviewers/fixers keep their domains but consult the same references so
+  suggested fixes stay within course-lab idioms; they flag obvious alignment
+  issues without turning valid method choices into bugs.

@@ -36,5 +36,12 @@ project, read the relevant notes in `docs/course/` (relative to repo root).
    `data.table` in the pipeline, `set.seed()` for stochastic steps, no CSV in
    git. Keep new analysis code within course-lab scope unless Diego approves a
    helper outside it.
+5. When reviewing a diff, separate **hard course-scope violations** (D012/D016:
+   out-of-scope packages/helpers, `data.table`, etc.) from **soft course
+   alignment** (technically correct code that differs from class-taught
+   packages, idioms, helper loops or workflows). For valid analytical-method
+   differences that change results, label `decision-needed` and record an
+   append-only decision in `docs/decisions.md` if kept rather than silently
+   rewriting.
 
 Do not copy raw course files into the repository or commit `Context/`.
