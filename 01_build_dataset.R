@@ -1,12 +1,12 @@
 # ==============================================================================
-# 01_build_dataset.R
-# Root Question: Is underestimating Amazon order frequency mainly caused by
+# Root main question: Is underestimating Amazon order frequency mainly caused by
 # account sharing, or do solo shoppers also lose track when they buy low-priced
-# everyday items—and does it lead to higher spend per order?
+# everyday items—and does it lead to higher spend per order? (underestimating is
+# defined inside the pdf)
 #
-# Internal Question 1: How do we measure true vs. self-reported order frequency
+# Question 1: How do we measure true vs. self-reported order frequency
 # cleanly for a single post-COVID year (2021)?
-# Hypothesis: Grouping item rows by distinct (customer, Order Date) and comparing
+# For that we will group item rows by distinct (customer, Order Date) and comparing
 # actual monthly orders against each survey bracket will isolate well-defined
 # underestimators without mixing multi-year habits.
 # ==============================================================================
@@ -136,6 +136,6 @@ write.csv(customers, customers_path, row.names = FALSE)
 cat("Year:", year, "| Customers:", nrow(customers), "| Orders:", sum(customers$n_orders), "\n")
 print(table(customers$underestimator, useNA = "ifany"))
 
-# Takeaway: In 2021, 393 of 4,490 defined customers (8.75%) exceed their reported
+#  In 2021, 393 of 4,490 defined customers (8.75%) exceed their reported
 # bracket (372 in ">10/month" excluded as NA), and the plot shows clear right
 # tails crossing the 5- and 10-order cutoffs—ready for per-order features next.
