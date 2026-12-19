@@ -49,8 +49,11 @@ volume, so all features are per-order or per-item intensities:
 | `pct_cheap_items` | share of item rows priced under $15 |
 
 There are 4,777 customers with complete features out of 4,862 (85 customers
-have a single item, so `sd_item_price` is missing; they are dropped from
-feature-based steps, as in the course labs' `drop_na()` style).
+have a single item, so their price standard deviation is missing; they are
+dropped from the factor-analysis and clustering steps, as in the course labs'
+`drop_na()` style. The spend-per-order regressions in stage 05 do not need the
+price SD, so they keep these customers: 4,490 defined customers, of whom 83
+are single-item.)
 
 The correlation matrix shows `items_per_order` and `categories_per_order` move
 almost together (r = 0.95), while `avg_spend_per_order` correlates with
@@ -116,9 +119,10 @@ stuff" more than a distinct fragmented high-variety group. Figures:
 ## 4. Classification of `underestimator` (stage 04)
 
 Sample: 4,407 customers with defined `underestimator` and complete features
-(393 underestimators, 8.9%); 85 single-item customers dropped. Stratified
-75/25 train/test split (`set.seed(16487)`): 3,304 train, 1,103 test (99 test
-positives).
+(393 underestimators, 8.9%); 83 single-item customers with a defined
+underestimator are dropped (85 single-item in total; 2 report "More than 10").
+Stratified 75/25 train/test split (`set.seed(16487)`): 3,304 train, 1,103 test
+(99 test positives).
 
 Models:
 
@@ -127,7 +131,7 @@ Models:
 2. **Logistic extended (hypothesis 2):** baseline + negative shock, logistical
    change, current smoking/marijuana/alcohol use, Factor1, Factor2 buying
    scores.
-3. **Decision tree** (`rpart`, Gini, 1-SE pruning -> 13 leaves, CP = 0.0042).
+3. **Decision tree** (`rpart`, Gini, 1-SE pruning -> single root).
 4. **Random forest** (`ntree = 300`, importance = TRUE).
 
 Because only ~9% of customers are underestimators, a 0.5 probability threshold
@@ -136,10 +140,12 @@ threshold trade-off table:
 
 | Method | Accuracy | Sensitivity | Specificity | Precision | F1 | AUC |
 |---|---:|---:|---:|---:|---:|---:|
-| Logistic baseline (0.5) | 0.910 | 0.000 | 1.000 | NaN | NaN | 0.670 |
-| Logistic extended (0.5) | 0.910 | 0.000 | 1.000 | NaN | NaN | **0.684** |
-| Decision tree (0.5) | 0.907 | 0.030 | 0.993 | 0.300 | 0.055 | 0.684 |
-| Random forest (0.5) | 0.908 | 0.000 | 0.998 | 0.000 | NaN | **0.692** |
+| Logistic baseline (0.5) | 0.910 | 0.000 | 1.000 | NA | NA | 0.670 |
+| Logistic extended (0.5) | 0.910 | 0.000 | 1.000 | NA | NA | **0.684** |
+| Decision tree (0.5) | 0.910 | 0.000 | 1.000 | NA | NA | 0.500 |
+| Random forest (0.5) | 0.909 | 0.010 | 0.998 | 0.333 | 0.020 | 0.683 |
+
+NA = metric undefined (e.g. precision when no positive is predicted).
 
 Logistic extended at lower thresholds (test set):
 
@@ -148,7 +154,7 @@ Logistic extended at lower thresholds (test set):
 | 0.1 | 0.706 | 0.606 | 0.716 | 0.174 | 0.270 |
 | 0.2 | 0.877 | 0.141 | 0.949 | 0.215 | 0.171 |
 | 0.3 | 0.908 | 0.030 | 0.994 | 0.333 | 0.056 |
-| 0.5 | 0.910 | 0.000 | 1.000 | NaN | NaN |
+| 0.5 | 0.910 | 0.000 | 1.000 | NA | NA |
 
 **Extended logistic odds ratios** (95% CI, selected terms):
 
@@ -169,12 +175,14 @@ Logistic extended at lower thresholds (test set):
 
 (Full table in local `logit_extended_or_2021.csv`.)
 
-- **Account sharing is the strongest predictor** (odds rise from 2.3x to 4.3x
+- **Account sharing is the strongest predictor** (odds rise from 2.34x to 4.35x
   with 2 to 4+ account users); household size adds nothing once account sharing
   is included. Age also matters (older customers underestimate more).
 - Adding shocks, substance use and buying scores improves test AUC only
-  slightly (0.670 -> 0.684; random forest 0.692), so the extended model is
-  **not a strong classifier** out of sample.
+  slightly (0.670 -> 0.684; random forest 0.683), so the extended model is
+  **not a strong classifier** out of sample. The 1-SE rule prunes the decision
+  tree to a single root (no splits), so it has no out-of-sample discrimination
+  (AUC = 0.500).
 - Among the hypothesis-2 variables, only **Factor1** is clearly associated:
   higher price-level buying lowers the odds of underestimating (OR 0.67),
   matching the cluster result that underestimators buy cheaper items.
@@ -245,9 +253,11 @@ columns (`underest_neg`, `underest_logist`).
 Conclusions: the hypothesis that negative life shocks push unmonitored buyers
 to overspend is **not supported**. Interaction estimates are close to zero and
 very imprecise (p > 0.6), and the smallest solo cell has only 6 observations.
-Across samples, being an underestimator is associated with spending
-**significantly less per order** (~$5.5-8 less, p < 0.05), not more, consistent
-with the cluster/classification finding of cheaper baskets among
+In the full sample and the solo-account subset, being an underestimator is
+associated with spending **significantly less per order** (~$5.5-8.2 less,
+p < 0.05), not more; in the smallest solo-account + solo-household subset the
+point estimate is similar (-$5.71) but not significant (p = 0.44). This is
+consistent with the cluster/classification finding of cheaper baskets among
 underestimators. Logistical changes (moving, child, pregnancy) are associated
 with a modest increase in spend per order (~$3.3 in the full sample), while
 negative shocks are only marginally significant (~$4.0, p = 0.05-0.06).
@@ -259,13 +269,14 @@ The survey has no timestamp, so we cannot check whether respondents answered
 before or after their 2021 purchases (limitation). We can check whether order
 rates and the derived underestimator are stable in 2022:
 
-| Year | Customers | Orders | Mean orders/month | Median orders/month | Underestimators / defined | Solo account share | Solo acct+hh share |
+| Year | Customers | Orders | Mean orders/month | Median orders/month | Underestimators / defined | Solo account underest. % | Solo acct+hh underest. % |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 2021 | 4,862 | 202,424 | 3.47 | 2.42 | 393 / 4,490 (8.8%) | 6.2% | 5.9% |
 | 2022 | 4,868 | 194,308 | 3.33 | 2.25 | 294 / 4,491 (6.5%) | 4.4% | 4.7% |
 
-Shares are percentages of customers with a defined underestimator within the
-subset. Order rates are slightly lower in 2022 and the underestimator
+The last two columns give underestimator prevalence among solo-account
+customers and among solo-account + solo-household customers with a defined
+underestimator. Order rates are slightly lower in 2022 and the underestimator
 prevalence falls from 8.8% to 6.5%. Among the 4,760 customers present in both
 years, the status is fairly persistent but not identical (defined in both
 years):
@@ -275,25 +286,28 @@ years):
 | 0 | 3,918 | 79 |
 | 1 | 178 | 215 |
 
-So the 2021 conclusions (direction of associations) are not driven by an
-unusual year, but the exact prevalence depends on the year and habits/survey
-timing remain uncertain. Full models were not re-run on 2022 (agreed scope).
+So order rates and underestimator prevalence are modestly lower in 2022 but the
+same customers' status is fairly persistent. Only order rates and prevalence
+are checked for 2022: full models were not re-run on 2022 (agreed scope), so
+the 2021 association directions are not re-tested, and habits/survey timing
+remain uncertain (D007).
 
 ## 7. Overall conclusions
 
 1. **Hypothesis 1 (shared accounts/households) receives the clearest support.**
    Account sharing is the strongest and most consistent correlate of
-   underestimating (OR 2.3-4.3 depending on number of account users), while
+   underestimating (OR 2.34-4.35 depending on number of account users), while
    household size and the life-shock/substance-use block do not predict it
    once sharing is controlled for.
 2. **Hypothesis 2 (unmonitored/impulsive buying) is only partially supported.**
    A "low-price, high-variety" buying style exists, but underestimators are
    not concentrated in that cluster; instead they are strongly depleted in the
-   high-ticket cluster and spend less per order. Factor1 (cheaper price level
-   per order) is the only buying-style score associated with underestimating
-   (OR 0.67), and adding factor scores improves test AUC only marginally
-   (0.670 -> 0.684). Predicted probabilities are hard to calibrate because
-   underestimators are rare (~9%).
+   high-ticket cluster and spend less per order. Factor1 (price level /
+   high-ticket buying; higher = higher prices) is the only buying-style score
+   associated with underestimating (OR 0.67, i.e. higher price-level buying
+   lowers the odds; underestimators buy cheaper items), and adding factor
+   scores improves test AUC only marginally (0.670 -> 0.684). Predicted
+   probabilities are hard to calibrate because underestimators are rare (~9%).
 3. **No evidence linking underestimation to overspending.** Underestimators
    spend less per order, and underestimator x negative-shock interactions for
    spend per order and overspending are null and imprecise in the full and solo
@@ -310,15 +324,20 @@ timing remain uncertain. Full models were not re-run on 2022 (agreed scope).
   threshold (with the open "More than 10" group excluded) is a modelling
   choice (D011). A stricter/looser cutoff would change prevalence.
 - Orders are identified by date only; multiple same-day orders are merged.
-- 85 single-item customers lack price SD and are excluded from factor-based
-  steps; 16,609 item rows have an empty category (treated as missing for
+- 85 single-item customers lack price SD and are excluded from the factor
+  analysis and clustering (they stay in the stage 05 regressions; 83 of them
+  also drop out of the classification sample because their `underestimator` is
+  undefined); 16,609 item rows have an empty category (treated as missing for
   distinct-category counts).
 - Expected-spend model has very low explanatory power (adj R² = 0.005), so
   "overspending" is noisy; results are observational, not causal.
 - Underestimator classes are imbalanced; no resampling/class-weighting was
   used because it is outside the supplied course labs. The solo-household
   negative-shock cell has only 6 customers, so those estimates are indicative
-  only.
+  only and are not interpreted.
+- Cells with fewer than about 10 respondents are treated as indicative and not
+  interpreted for privacy: the survey microdata are not published, so these
+  counts are treated as non-identifying.
 - R code follows the course scope (base R + dplyr/ggplot2 constructs from the
   labs; no `data.table` anywhere). Necessary I/O/lookup/date helpers outside
   the lab code (`write.csv`, `match`, `as.Date`/`format`, `grepl`, `png`) and

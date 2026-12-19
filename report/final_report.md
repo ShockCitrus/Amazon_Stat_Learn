@@ -13,10 +13,10 @@ frequency. The analysis is based on **2021** transactions (4,862 customers,
 
 The report has two parts. **Part I** implements the original proposal. It finds
 that sharing an Amazon account is the strongest and most consistent correlate
-of underestimating order frequency (odds ratios 2.3-4.3), while the
+of underestimating order frequency (odds ratios 2.34-4.35), while the
 "unmonitored/impulsive buying" hypothesis receives only partial support. The
 classification models have modest out-of-sample discrimination (test AUC
-0.67-0.69), and there is no evidence that underestimators overspend per order.
+0.67-0.68), and there is no evidence that underestimators overspend per order.
 
 **Part II** explains why the original binary question was too narrow and asks
 better ones. Comparing the reported frequency category with the actual
@@ -24,10 +24,10 @@ order-rate category shows that miscalibration is common in both directions:
 **70.6% of customers are accurate, 21.0% over-report and 8.4% under-report**.
 Over-reporting, not underestimation, is the dominant error. Account sharing
 predicts misreporting in both directions, and a model for "any misreporting"
-reaches a test AUC of 0.73. The large raw spending gap between under-reporters
-and accurate reporters is almost entirely explained by order volume; within a
-tight order-count window there is no significant difference in spend as a share
-of income. The apparent "routine buying" pattern of under-reporters is also
+reaches a test AUC of 0.64, similar to the rare-binary models. The large raw
+spending gap between under-reporters and accurate reporters is almost entirely
+explained by order volume; within a tight order-count window there is no
+significant difference in spend as a share of income. The apparent "routine buying" pattern of under-reporters is also
 mostly a volume artefact.
 
 The main conclusion is methodological: the original proposal asked whether a
@@ -86,8 +86,11 @@ volume, so all features are per-order or per-item intensities:
 | `pct_cheap_items` | share of item rows priced under \$15 |
 
 There are 4,777 customers with complete features out of 4,862 (85 customers
-have a single item, so `sd_item_price` is missing; they are dropped from
-feature-based steps, as in the course labs' `drop_na()` style).
+have a single item, so their price standard deviation is missing; they are
+dropped from the factor-analysis and clustering steps, as in the course labs'
+`drop_na()` style. The spend-per-order regressions in stage 05 do not need the
+price SD, so they keep these customers: 4,490 defined customers, of whom 83
+are single-item.)
 
 The correlation matrix shows `items_per_order` and `categories_per_order` move
 almost together (r = 0.95), while `avg_spend_per_order` correlates with
@@ -148,7 +151,7 @@ premium cluster 2** (1.6% vs ~9.3% in the two cheap clusters), which holds in
 every subset. The pattern therefore supports "underestimators buy cheaper
 stuff" more than a distinct fragmented high-variety group.
 
-![K-means elbow plot for K = 1 to 10.](figures/elbow_2021.png){width=78%}
+![K-means elbow plot for K = 1 to 8.](figures/elbow_2021.png){width=78%}
 
 ![Silhouette plot for the chosen K = 3 solution.](figures/silhouette_2021.png){width=78%}
 
@@ -157,9 +160,10 @@ stuff" more than a distinct fragmented high-variety group.
 ## 4. Classification of `underestimator` (stage 04)
 
 Sample: 4,407 customers with defined `underestimator` and complete features
-(393 underestimators, 8.9%); 85 single-item customers dropped. Stratified
-75/25 train/test split (`set.seed(16487)`): 3,304 train, 1,103 test (99 test
-positives).
+(393 underestimators, 8.9%); 83 single-item customers with a defined
+underestimator are dropped (85 single-item in total; 2 report "More than 10").
+Stratified 75/25 train/test split (`set.seed(16487)`): 3,304 train, 1,103 test
+(99 test positives).
 
 Models:
 
@@ -168,7 +172,7 @@ Models:
 2. **Logistic extended (hypothesis 2):** baseline + negative shock, logistical
    change, current smoking/marijuana/alcohol use, Factor1, Factor2 buying
    scores.
-3. **Decision tree** (`rpart`, Gini, 1-SE pruning -> 13 leaves, CP = 0.0042).
+3. **Decision tree** (`rpart`, Gini, 1-SE pruning -> single root).
 4. **Random forest** (`ntree = 300`, importance = TRUE).
 
 Because only ~9% of customers are underestimators, a 0.5 probability threshold
@@ -177,10 +181,12 @@ threshold trade-off table:
 
 | Method                  | Accuracy | Sensitivity | Specificity | Precision |    F1 |   AUC |
 |:------------------------|---------:|------------:|------------:|----------:|------:|------:|
-| Logistic baseline (0.5) | 0.910 | 0.000 | 1.000 | NaN | NaN | 0.670 |
-| Logistic extended (0.5) | 0.910 | 0.000 | 1.000 | NaN | NaN | **0.684** |
-| Decision tree (0.5) | 0.907 | 0.030 | 0.993 | 0.300 | 0.055 | 0.684 |
-| Random forest (0.5) | 0.908 | 0.000 | 0.998 | 0.000 | NaN | **0.692** |
+| Logistic baseline (0.5) | 0.910 | 0.000 | 1.000 | NA | NA | 0.670 |
+| Logistic extended (0.5) | 0.910 | 0.000 | 1.000 | NA | NA | **0.684** |
+| Decision tree (0.5) | 0.910 | 0.000 | 1.000 | NA | NA | 0.500 |
+| Random forest (0.5) | 0.909 | 0.010 | 0.998 | 0.333 | 0.020 | 0.683 |
+
+NA = metric undefined (e.g. precision when no positive is predicted).
 
 Logistic extended at lower thresholds (test set):
 
@@ -189,7 +195,7 @@ Logistic extended at lower thresholds (test set):
 | 0.1 | 0.706 | 0.606 | 0.716 | 0.174 | 0.270 |
 | 0.2 | 0.877 | 0.141 | 0.949 | 0.215 | 0.171 |
 | 0.3 | 0.908 | 0.030 | 0.994 | 0.333 | 0.056 |
-| 0.5 | 0.910 | 0.000 | 1.000 | NaN | NaN |
+| 0.5 | 0.910 | 0.000 | 1.000 | NA | NA |
 
 **Extended logistic odds ratios** (95% CI, selected terms):
 
@@ -210,12 +216,14 @@ Logistic extended at lower thresholds (test set):
 
 (Full table in local `logit_extended_or_2021.csv`.)
 
-- **Account sharing is the strongest predictor** (odds rise from 2.3x to 4.3x
+- **Account sharing is the strongest predictor** (odds rise from 2.34x to 4.35x
   with 2 to 4+ account users); household size adds nothing once account sharing
   is included. Age also matters (older customers underestimate more).
 - Adding shocks, substance use and buying scores improves test AUC only
-  slightly (0.670 -> 0.684; random forest 0.692), so the extended model is
-  **not a strong classifier** out of sample.
+  slightly (0.670 -> 0.684; random forest 0.683), so the extended model is
+  **not a strong classifier** out of sample. The 1-SE rule prunes the decision
+  tree to a single root (no splits), so it has no out-of-sample discrimination
+  (AUC = 0.500).
 - Among the hypothesis-2 variables, only **Factor1** is clearly associated:
   higher price-level buying lowers the odds of underestimating (OR 0.67),
   matching the cluster result that underestimators buy cheaper items.
@@ -228,7 +236,7 @@ Logistic extended at lower thresholds (test set):
 
 ![ROC curves on the test set.](figures/roc_2021.png){width=78%}
 
-![Pruned decision tree (13 leaves).](figures/tree_2021.png){width=95%}
+![Pruned decision tree (single root, no splits).](figures/tree_2021.png){width=95%}
 
 ![Random forest variable importance.](figures/rf_importance_2021.png){width=78%}
 
@@ -289,10 +297,13 @@ columns (`underest_neg`, `underest_logist`).
 
 Conclusions: the hypothesis that negative life shocks push unmonitored buyers
 to overspend is **not supported**. Interaction estimates are close to zero and
-very imprecise (p > 0.6), and the smallest solo cell has only 6 observations.
-Across samples, being an underestimator is associated with spending
-**significantly less per order** (~\$5.5-8 less, p < 0.05), not more, consistent
-with the cluster/classification finding of cheaper baskets among
+very imprecise (p > 0.6), and the smallest solo cell has only 6 observations
+(indicative only, not interpreted).
+In the full sample and the solo-account subset, being an underestimator is
+associated with spending **significantly less per order** (~\$5.5-8.2 less,
+p < 0.05), not more; in the smallest solo-account + solo-household subset the
+point estimate is similar (-\$5.71) but not significant (p = 0.44). This is
+consistent with the cluster/classification finding of cheaper baskets among
 underestimators. Logistical changes (moving, child, pregnancy) are associated
 with a modest increase in spend per order (~\$3.3 in the full sample), while
 negative shocks are only marginally significant (~\$4.0, p = 0.05-0.06).
@@ -305,13 +316,14 @@ The survey has no timestamp, so we cannot check whether respondents answered
 before or after their 2021 purchases (limitation). We can check whether order
 rates and the derived underestimator are stable in 2022:
 
-| Year | Customers | Orders | Mean orders/month | Median orders/month | Underestimators / defined | Solo account share | Solo acct+hh share |
+| Year | Customers | Orders | Mean orders/month | Median orders/month | Underestimators / defined | Solo account underest. % | Solo acct+hh underest. % |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 2021 | 4,862 | 202,424 | 3.47 | 2.42 | 393 / 4,490 (8.8%) | 6.2% | 5.9% |
 | 2022 | 4,868 | 194,308 | 3.33 | 2.25 | 294 / 4,491 (6.5%) | 4.4% | 4.7% |
 
-Shares are percentages of customers with a defined underestimator within the
-subset. Order rates are slightly lower in 2022 and the underestimator
+The last two columns give underestimator prevalence among solo-account
+customers and among solo-account + solo-household customers with a defined
+underestimator. Order rates are slightly lower in 2022 and the underestimator
 prevalence falls from 8.8% to 6.5%. Among the 4,760 customers present in both
 years, the status is fairly persistent but not identical (defined in both
 years):
@@ -321,23 +333,27 @@ years):
 | 0 | 3,918 | 79 |
 | 1 | 178 | 215 |
 
-So the 2021 conclusions (direction of associations) are not driven by an
-unusual year, but the exact prevalence depends on the year and habits/survey
-timing remain uncertain. Full models were not re-run on 2022 (agreed scope).
+So order rates and underestimator prevalence are modestly lower in 2022 but the
+same customers' status is fairly persistent. Only order rates and prevalence
+are checked for 2022: full models were not re-run on 2022 (agreed scope), so
+the 2021 association directions are not re-tested, and habits/survey timing
+remain uncertain (D007).
 
 ## 7. Overall conclusions
 
 1. **Hypothesis 1 (shared accounts/households) receives the clearest support.**
    Account sharing is the strongest and most consistent correlate of
-   underestimating (OR 2.3-4.3 depending on number of account users), while
+   underestimating (OR 2.34-4.35 depending on number of account users), while
    household size and the life-shock/substance-use block do not predict it
    once sharing is controlled for.
 2. **Hypothesis 2 (unmonitored/impulsive buying) is only partially supported.**
    A "low-price, high-variety" buying style exists, but underestimators are
    not concentrated in that cluster; instead they are strongly depleted in the
-   high-ticket cluster and spend less per order. Factor1 (cheaper price level
-   per order) is the only buying-style score associated with underestimating
-   (OR 0.67), and adding factor scores improves test AUC only marginally
+   high-ticket cluster and spend less per order. Factor1 (price level /
+   high-ticket buying; higher = higher prices) is the only buying-style score
+   associated with underestimating (OR 0.67, i.e. higher price-level buying
+   lowers the odds; underestimators buy cheaper items), and adding factor
+   scores improves test AUC only marginally
    (0.670 -> 0.684). Predicted probabilities are hard to calibrate because
    underestimators are rare (~9%).
 3. **No evidence linking underestimation to overspending.** Underestimators
@@ -357,7 +373,9 @@ timing remain uncertain. Full models were not re-run on 2022 (agreed scope).
   choice (D011). A stricter/looser cutoff would change prevalence.
 - Orders are identified by date only; multiple same-day orders are merged.
 - 85 single-item customers lack price SD and are excluded from factor-based
-  steps; 16,609 item rows have an empty category (treated as missing for
+  steps (83 of them also drop out of the classification sample because their
+  `underestimator` is undefined); 16,609 item rows have an empty category
+  (treated as missing for
   distinct-category counts).
 - Expected-spend model has very low explanatory power (adj R² = 0.005), so
   "overspending" is noisy; results are observational, not causal.
@@ -379,9 +397,10 @@ limits. Three points motivate the reframing in Part II.
 First, `underestimator` is a **rare tail**. With the strict upper-bound cutoff
 and the open "More than 10 times per month" group excluded, only 393 of 4,490
 defined customers (8.8%) are underestimators. The cutoff is a modelling choice,
-not a natural boundary: using the midpoint of each reported range would give a
-prevalence of about 27%. With a rare positive class, accuracy is dominated by
-the negative class and a 0.5 probability threshold predicts almost no positives.
+not a natural boundary: an alternative comparison of the actual rate with the
+midpoint of each reported range gives a higher prevalence of about 26%. With
+a rare positive class, accuracy is dominated by the negative class and a 0.5
+probability threshold predicts almost no positives.
 
 Second, the survey asks about **Amazon use**, not specifically about **orders**.
 A respondent may count browsing, searching or checking a delivery as "using
@@ -412,15 +431,16 @@ exploratory: the questions below were chosen after seeing the Part I results.
 
 ## 10. Direction of misreporting: over-reporting is the common error
 
-Instead of the rare binary `underestimator` (8.8% of defined customers), we
+Instead of the rare binary `underestimator` (8.8% of defined, or 8.1% of all,
+2021 customers), we
 compare the self-reported category with the category implied by actual order
 rate (`<5`, `5-10`, `>10` orders/month, same cutoffs as D011):
 
 | Reported frequency | Actual <5 | Actual 5-10 | Actual >10 |
 |---|---:|---:|---:|
 | Less than 5 times per month (n=3,107) | 91.1% | 8.0% | 0.9% |
-| 5 - 10 times per month (n=1,383) | 56.5% | 34.1% | 9.5% |
-| More than 10 times per month (n=372) | 25.0% | 39.2% | 35.8% |
+| 5 - 10 times per month (n=1,383) | 56.5% | 34.2% | 9.3% |
+| More than 10 times per month (n=372) | 25.0% | 40.1% | 34.9% |
 
 Across all 4,862 customers in the 2021 order data:
 
@@ -429,8 +449,10 @@ Across all 4,862 customers in the 2021 order data:
 - **8.4% under-report**
 
 The binary `underestimator` used in stages 02-05 discarded the larger
-over-reporting group. Accuracy falls steeply with actual volume: 76.4% of
-customers with <5 orders/month are accurate, 54.5% at 5-10, 45.5% at 10-20 and
+over-reporting group. `direction` compares the reported category with the
+actual-rate bin (`<5`, `5-10` for 5-10 orders/month, `>10`; exact-10 cases fall
+in `5-10`). Accuracy falls steeply with actual volume: 76.4% of
+customers with <5 orders/month are accurate, 54.4% at 5-10, 45.2% at 10-20 and
 40.0% at 20+. Spearman correlation between actual orders/month and the midpoint
 of the reported category is 0.56.
 
@@ -438,25 +460,32 @@ of the reported category is 0.56.
 
 ## 11. Who misreports? Sharing makes both directions more likely
 
-- Accuracy by number of Amazon-account users: **75.9%** (1 user), **58.9%**
-  (2), **52.1%** (3), **50.4%** (4+). A logistic model for *any* misreporting
-  (vs accurate) gives OR 2.07 [1.77, 2.41] for 2 users, 2.82 [2.15, 3.71] for 3
-  and 3.00 [2.10, 4.31] for 4+ vs 1 user, controlling demographics, shocks,
+- Accuracy by number of Amazon-account users: **76.0%** (1 user), **58.8%**
+  (2), **52.1%** (3), **48.9%** (4+). A logistic model for *any* misreporting
+  (vs accurate) gives OR 2.09 [1.79, 2.43] for 2 users, 2.83 [2.16, 3.72] for 3
+  and 3.20 [2.23, 4.59] for 4+ vs 1 user, controlling demographics, shocks,
   substance use and factor scores.
 - A multinomial model for direction (accurate = reference) shows sharing raises
-  **both** over-reporting (RRR 1.92-2.68) and under-reporting (RRR 2.52-4.24).
-- Lower income is associated with more misreporting in both directions (RRR
-  ~0.53-0.80 vs the \$150k+ reference). Older age raises under-reporting
-  specifically (RRR 3.54 for 65+ vs 18-24) and male gender lowers continuous
-  discrepancy. Higher Factor1 (price level) reduces misreporting (inaccurate
-  OR 0.90 [0.83, 0.98]; under-report RRR 0.71).
+  **both** over-reporting (RRR 1.93, 2.39 and 2.88 for 2, 3 and 4+ users)
+  and under-reporting (RRR 2.57, 4.31 and 4.27).
+- Relative to the \$150,000+ reference group, respondents with income below
+  \$100,000 have lower odds of misreporting in both directions: over-report
+  RRR 0.51-0.71 (p < 0.05) and under-report RRR 0.57-0.70 (p < 0.05 except
+  \$50,000-\$74,999, p = 0.094), so the highest-income group has the higher
+  error odds. The \$100,000-\$149,999 contrast is not significant (over-report
+  RRR 0.88, p = 0.38; under-report RRR 1.06, p = 0.79). In the multinomial
+  model, older age raises under-reporting specifically (RRR 3.54 for 65+ vs
+  18-24) and higher Factor1 reduces it (under-report RRR 0.70); in the
+  any-misreport model, male gender lowers continuous discrepancy and higher
+  Factor1 reduces misreporting (inaccurate OR 0.90 [0.83, 0.98]).
 - Continuous `log((orders_per_month + 0.1) / reported_midpoint)` model:
   R² = 0.093 (n = 4,777); the strongest terms are sharing (+0.31 to +0.48),
   age (+0.19 to +0.48), male (−0.13), smoker (−0.12), Factor1 (−0.09) and
   alcohol (−0.07).
-- An "any misreport / accurate" model on the same test split has test AUC 0.732
-  (prevalence 29.8%), better than the 0.68-0.69 for the rare binary
-  `underestimator`, and older age/sharing remain the main drivers.
+- An "any misreport / accurate" model on a stratified 75/25 test split
+  (n = 1,195; prevalence 29.9%) has test AUC 0.638, similar to or slightly
+  below the 0.67-0.68 for the rare binary `underestimator`, with older age and
+  account sharing remaining the main drivers.
 
 ![Self-report accuracy by number of Amazon-account users.](figures/explore_accuracy_sharing_2021.png){width=80%}
 
@@ -466,18 +495,18 @@ Raw medians by direction (accurate / over-report / under-report):
 
 | Metric | Accurate | Over-report | Under-report |
 |---|---:|---:|---:|
-| Actual orders/month | 1.67 | 3.33 | 8.00 |
-| Total spend 2021 (\$) | 1,016 | 1,952 | 4,662 |
-| Spend as % of income midpoint | 1.89% | 2.75% | 6.92% |
+| Actual orders/month | 1.67 | 3.33 | 7.96 |
+| Total spend 2021 (\$) | 1,014 | 1,956 | 4,660 |
+| Spend as % of income midpoint | 1.89% | 2.75% | 6.94% |
 
 But this is almost entirely order volume. Within a tight volume window
-(70-120 orders/year; n = 627: 336 accurate, 127 over, 164 under):
+(70-120 orders/year; n = 627: 335 accurate, 130 over, 162 under):
 
-- Median total spend is \$4,242 / \$4,488 / \$4,081 (no under-report premium).
-- Median spend-income% is 5.01% / 5.00% / 6.58%.
+- Median total spend is \$4,241 / \$4,541 / \$4,053 (no under-report premium).
+- Median spend-income% is 5.02% / 5.00% / 6.60%.
 - A regression of `log(spend_income_pct + 1)` on `log(n_orders)`, income, age,
   gender and direction gives direction terms of +0.007 (p = 0.81) for
-  over-report and +0.023 (p = 0.41) for under-report. So there is **no robust
+  over-report and +0.020 (p = 0.48) for under-report. So there is **no robust
   evidence that self-report error adds spending beyond the extra orders**;
   the strong raw gap reflects that heavy buyers both order more and report
   lower categories.
@@ -485,45 +514,52 @@ But this is almost entirely order volume. Within a tight volume window
 ## 13. Routine vs fragmented buying: mostly confounded by volume
 
 Raw means differ strongly and looked like "routine/subscription buying"
-(repeat ASINs 15.0% vs 7.6% of rows, category concentration HHI 0.046 vs
-0.165, gift-card use 45.8% vs 25.8%, consumables 14.1% vs 10.3%). But in the
+(repeat ASINs 14.8% vs 7.5% of rows, category concentration HHI 0.046 vs
+0.165, gift-card use 45.8% vs 25.8%, consumables 14.2% vs 10.3%). But in the
 tight volume window (70-120 orders/year) almost all of it disappears:
 
 | Feature (means in window) | Accurate | Over-report | Under-report |
 |---|---:|---:|---:|
-| Repeat-row share | 0.131 | 0.134 | 0.156 |
+| Repeat-row share | 0.131 | 0.134 | 0.157 |
 | Repeat-ASIN spend share | 0.171 | 0.174 | 0.189 |
-| Distinct categories per row | 0.514 | 0.509 | 0.504 |
-| Category entropy per row | 0.744 | 0.738 | 0.726 |
+| Distinct categories per row | 0.513 | 0.510 | 0.505 |
+| Category entropy per row | 0.744 | 0.739 | 0.727 |
 | Category HHI | 0.043 | 0.047 | 0.054 |
 | Bulk (qty > 1) row share | 0.051 | 0.053 | 0.051 |
-| Any gift-card purchase | 0.443 | 0.465 | 0.409 |
-| Consumable spend share | 0.140 | 0.140 | 0.133 |
-| Order-gap CV | 0.957 | 0.956 | 0.977 |
-| Other-state shipping rows | 0.096 | 0.110 | 0.129 |
+| Any gift-card purchase | 0.439 | 0.477 | 0.407 |
+| Consumable spend share | 0.140 | 0.139 | 0.135 |
+| Order-gap CV | 0.957 | 0.955 | 0.977 |
+| Other-state shipping rows | 0.062 | 0.081 | 0.062 |
 
 Residual differences for under-reporters are small: slightly more repeat
-items, slightly lower category diversity, and more other-state shipping.
-Controlling for volume and account sharing, under-reporters still have higher
-odds of any other-state shipping (OR 1.48 [1.10, 1.99]); this matches earlier
-weak evidence of buying for others and is worth a targeted test.
+items and slightly lower category diversity. Treating missing shipping states
+(`""`) as missing, other-state shipping does not distinguish under-reporters
+from accurate reporters (0.062 vs 0.062 in the window; OR 1.10 [0.87, 1.38]).
+The apparent other-state association disappears once missing states are fixed.
+Caveat: about 4.8% of 2021 item rows (22,647 rows, 2,191 customers) have a
+blank shipping state. Most are gift cards and gift wraps (8,589 of 9,966 gift
+rows), plus downloadable video games, e-books and some food, so dropping them
+assumes these hidden-shipping orders are unrelated to reporting error.
 
 ## 14. Shocks and vulnerabilities as main effects, and 2022 change
 
-- Main-effect models (n = 4,862) explain almost nothing: `orders_per_month`
-  R² = 0.003, `total_spend` R² = 0.003, `spend_income_pct` R² = 0.014. Negative
-  life shocks have **no main effect** on orders/month (−0.04, p = 0.80) or
-  spend (+\$153, p = 0.20), but are associated with a higher spend/income%
+- Main-effect models (n = 4,843 for orders and total spend; n = 4,771 for
+  spend/income) explain almost nothing: `orders_per_month` R² = 0.003,
+  `total_spend` R² = 0.003, `spend_income_pct` R² = 0.014. Negative life
+  shocks have **no main effect** on orders/month (−0.03, p = 0.83) or spend
+  (+\$160, p = 0.19), but are associated with a higher spend/income%
   (+1.64 points, p < 0.001). Logistical changes are null.
-- `spend_income_pct` is higher for wheelchair users (+2.97, p < 0.001), diabetes
-  (+0.71, p = 0.043), marijuana use (+0.78, p = 0.007), and lower for alcohol
-  (−0.85, p < 0.001); current smoking is not significant (−0.17, p = 0.61).
-  These are observational, small-R² associations and not causal.
-- 2021 → 2022 median change in orders/month: −0.08 for no shock, −0.08 for
-  negative shock (relative −2.6% vs −5.1%), and −0.17 for negative +
-  logistical shock; median 2021→2022 spend change is −\$121 for negative shock
-  vs −\$16 without. Customers who under-reported in 2021 had a median change of
-  −1.75 orders/month (mean reversion), vs 0.00 for others.
+- `spend_income_pct` is higher for wheelchair users (+3.06, p < 0.001),
+  diabetes (+0.68, p = 0.056), marijuana use (+0.75, p = 0.009), and lower for
+  alcohol (−0.85, p < 0.001); current smoking is not significant (−0.15,
+  p = 0.64). These are observational, small-R² associations and not causal.
+- 2021 → 2022 median change in orders/month (`07_explore.R`): −0.08 for no
+  shock, −0.08 for negative shock (relative −3.7% vs −6.9%), and −0.17 for
+  negative + logistical shock; median 2021→2022 spend change is −\$124 for
+  negative shock vs −\$28 without. Customers who under-reported in 2021 had a
+  median change of −1.75 orders/month (mean reversion), vs −0.08 for others.
+  The 102 customers with 2021 orders but no 2022 purchases enter as 0 orders and
+  \$0 spend (no 2022 row), not as missing data.
 - **165 survey respondents have no 2021 orders** (132 report <5/month, 24
   report 5-10, 9 report >10). Of these, 108 have 2022 purchases, with median
   0.33 orders/month. Including them as zero-order customers would strengthen the
@@ -535,27 +571,27 @@ The weak original classification is mostly a problem of **measure and
 question framing**, not a total absence of signal. Under-reporting is a rare
 tail; the larger phenomenon is general miscalibration, especially
 over-reporting at low volume and under-reporting among very heavy buyers.
-Account sharing predicts any misreporting strongly (OR 2-3) and in both
+Account sharing predicts any misreporting strongly (OR 2.09-3.20) and in both
 directions. Financial differences are largely explained by order volume, not
 by overspending per order. The "routine buying" pattern is mostly a volume
 artefact once compared within the same order count. The most promising next
 questions are therefore (1) direction/magnitude of miscalibration, (2) account
-sharing and reporting for other users, and (3) targeted tests of other-state
-shipping and vulnerable groups.
+sharing and reporting for other users, and (3) targeted tests of vulnerable
+groups.
 
 ## 16. General conclusions and recommendations
 
 1. **The original hypotheses are not equally supported.** Account sharing is a
-   robust correlate of underestimating (OR 2.3-4.3), while the
+   robust correlate of underestimating (OR 2.34-4.35), while the
    unmonitored/impulsive-buying hypothesis is only partially supported. The
-   binary classification is weak out of sample (AUC 0.67-0.69), and there is no
+   binary classification is weak out of sample (AUC 0.67-0.68), and there is no
    evidence that underestimators spend more per order.
 2. **The more useful outcome is calibration, not a rare binary label.** The
    dominant error is over-reporting at low order volumes, while under-reporting
    is concentrated among very heavy buyers. The binary `underestimator`
    captures only the smaller tail.
 3. **Account sharing matters in both directions.** It predicts any misreporting
-   (OR 2.1-3.0) and raises both over- and under-reporting. This is consistent
+   (OR 2.09-3.20) and raises both over- and under-reporting. This is consistent
    with the idea that respondents do not fully observe orders placed by other
    people on the same account, but the data are observational and cannot prove
    the mechanism.
@@ -565,7 +601,8 @@ shipping and vulnerable groups.
    no robust evidence of additional "overspending" beyond buying more often.
 5. **Routine vs impulse buying is not identified by these features.** Raw
    differences in repeat purchases and gift cards are largely explained by
-   volume; only a weak other-state shipping association survives.
+   volume, and no other-state shipping association survives once missing
+   shipping states are treated as missing.
 6. **Measurement recommendations.** Future survey work should (i) ask for a
    numeric order frequency or a continuous estimate rather than three coarse
    categories, (ii) separate "using Amazon" from "placing orders", (iii)
@@ -579,12 +616,18 @@ The analysis is observational and cannot establish causal effects. The survey
 has no response timestamp, so 2021 answers are assumed to describe 2021
 behaviour. Orders are identified by date only, so multiple orders on the same
 day are merged. Customers with a single item (85 in 2021) lack a price standard
-deviation and are excluded from factor-based steps. The exploratory analysis
+deviation and are excluded from the factor-analysis and clustering steps (but
+not from the spend-per-order regressions). The exploratory analysis
 uses listwise-complete factor scores (n = 4,777) and a volume window of 70-120
 orders/year to compare buying styles; that window is a design choice. Results
-for small cells, especially the solo-household shock cells, are indicative only.
+for small cells, especially the solo-household shock cells, are indicative only
+and are not interpreted.
 Finally, the 2022 check only recomputes order rates and underestimator
 prevalence; the full models are not re-estimated on 2022.
+
+For privacy, cells with fewer than about 10 respondents are not interpreted:
+the survey microdata are not published, so these counts are treated as
+non-identifying and no small cell is used to draw conclusions.
 
 # Appendix A — Code excerpts
 
@@ -594,13 +637,9 @@ definitions that drive the main results.
 ## A.1 Defining orders and `underestimator` (`01_build_dataset.R`)
 
 ```r
-customers$orders_per_month <- customers$n_orders / 12
-
-reported_often <- customers[["Q-amazon-use-how-oft"]]
 upper_map <- c("Less than 5 times per month" = 5,
                "5 - 10 times per month"      = 10,
                "More than 10 times per month" = NA_real_)
-customers$reported_often <- reported_often
 customers$reported_upper <- as.numeric(upper_map[reported_often])
 customers$underestimator <- ifelse(is.na(customers$reported_upper), NA_integer_,
                                    as.integer(customers$orders_per_month >
@@ -645,7 +684,7 @@ dat$overspending <- residuals(expected_fit)
 
 ```r
 b <- ifelse(metrics$orders_per_month < 5, "<5",
-            ifelse(metrics$orders_per_month < 10, "5-10", ">10"))
+            ifelse(metrics$orders_per_month <= 10, "5-10", ">10"))
 b <- factor(b, levels = c("<5", "5-10", ">10"))
 rep_cat <- ifelse(metrics$reported_often == "Less than 5 times per month", "<5",
                   ifelse(metrics$reported_often == "5 - 10 times per month", "5-10", ">10"))
@@ -672,8 +711,8 @@ The scripts expect the local `survey.csv` and `amazon-purchases.csv` files in th
 repository root. Generated CSVs are gitignored and are not committed.
 
 ```r
-Rscript run_all.R               # Part I: stages 01-06 for 2021 plus the 2022 check
-Rscript 07_explore.R            # Part II: exploratory follow-up (requires 01-03 outputs)
+Rscript run_all.R               # Part I: `01`-`05` for 2021, `01` for 2022, then `06`
+Rscript 07_explore.R            # Part II: needs 01 for 2021-2022, 02-03 for 2021, survey.csv, item CSVs
 ```
 
 Seeds: `set.seed(16487)` for clustering and train/test splits, `set.seed(124)`
@@ -691,8 +730,10 @@ root, run:
 
 ```sh
 ./report/build_pdf.sh
+./report/build_pdf_5p.sh
 ```
 
-The script writes `report/report.pdf`. It requires a `pandoc` binary and a
-working XeLaTeX installation; the build helper lives in
-`report/build_pdf.sh` and the LaTeX header in `report/report_header.tex`.
+The scripts write `report/report.pdf` and `report/report_5p.pdf`. They require a
+`pandoc` binary and a working XeLaTeX installation; the build helpers live in
+`report/build_pdf.sh` and `report/build_pdf_5p.sh`, and the LaTeX header in
+`report/report_header.tex`.

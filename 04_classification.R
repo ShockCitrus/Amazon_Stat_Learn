@@ -1,28 +1,14 @@
 #!/usr/bin/env Rscript
-# Part I (proposal, confirmatory) — Stage 04: classification models for the
-# underestimator variable.
+# Part I (proposal, confirmatory) — Stage 04: classification of `underestimator`.
+# Purpose: logistic baseline (household/structural + demographics), extended
+# logistic (+ shocks, substance use, factor scores), decision tree and random
+# forest, on one stratified 75/25 split with hand-coded metrics, ROC and AUC.
 #
-# Proposal:
-#   1. Baseline logistic regression with household / structural variables and
-#      demographics (hypothesis 1: shared accounts / households).
-#   2. Extended logistic regression adding 2021 life shocks, substance use and
-#      the factor-analysis buying-style scores (hypothesis 2: impulsive /
-#      unmonitored buying, measured per order without leaking order count).
-#   3. Decision tree and random forest for non-linear combinations.
-#
-# The open "More than 10 times per month" group is excluded (underestimator is
-# NA); customers with incomplete per-order features (single-item customers,
-# sd_item_price NA) are dropped. Models share one stratified 75/25 train/test
-# split. Metrics, ROC curves and AUC are coded by hand as in the course labs.
-#
-# Usage:
-#   Rscript 04_classification.R [year] [customers.csv] [features.csv]
-#
+# Usage: Rscript 04_classification.R [year] [customers.csv] [features.csv]
 # Defaults: 2021, customers_<year>.csv, features_<year>.csv
 #
-# R scope note: base R + glm/rpart/randomForest constructs from the course
-# labs; `match`, `write.csv`, `png`/`dev.off`, `sprintf` and profile `confint`
-# on glm are necessary lookup/I/O/summary helpers outside lab code.
+# Scope note: outside the labs: `commandArgs`/`sprintf` (CLI), `match` (lookup),
+# profile `confint` on glm, `dir.create` (figures), `png`/`dev.off`, `write.csv`.
 
 suppressPackageStartupMessages({
   library(rpart)
@@ -42,15 +28,18 @@ for (p in c(customers_path, features_path)) {
 }
 
 customers <- read.csv(customers_path, check.names = FALSE, stringsAsFactors = FALSE,
+                      na.strings = c("NA", ""),
                       colClasses = c("Survey ResponseID" = "character"))
 features <- read.csv(features_path, check.names = FALSE, stringsAsFactors = FALSE,
+                     na.strings = c("NA", ""),
                      colClasses = c(customer_id = "character"))
 
 idx <- match(customers[["Survey ResponseID"]], features$customer_id)
 customers$factor1 <- features$factor1[idx]
 customers$factor2 <- features$factor2[idx]
 
-# Analysis sample: defined underestimator and complete model predictors.
+# Analysis sample: defined underestimator and complete predictors. The open
+# "More than 10" customers have underestimator NA and drop out here.
 model_vars <- c("underestimator", "Q-amazon-use-howmany", "Q-amazon-use-hh-size",
                 "Q-demos-age", "Q-demos-income", "Q-demos-education",
                 "Q-demos-gender", "negative_shock", "logistical_shock",
@@ -63,25 +52,29 @@ dat$Y <- factor(ifelse(dat$underestimator == 1L, "Yes", "No"), levels = c("No", 
 dat$howmany <- factor(dat[["Q-amazon-use-howmany"]])
 dat$hh_size <- factor(dat[["Q-amazon-use-hh-size"]])
 dat$age <- factor(dat[["Q-demos-age"]])
-dat$income <- factor(dat[["Q-demos-income"]])
+# Income levels in the original alphabetical order: the reference is
+# "$100,000 - $149,999" and changing the order changes the random forest
+# (D027).
+dat$income <- factor(dat[["Q-demos-income"]],
+                     levels = c("$100,000 - $149,999", "$150,000 or more",
+                                "$25,000 - $49,999", "$50,000 - $74,999",
+                                "$75,000 - $99,999", "Less than $25,000",
+                                "Prefer not to say"))
 dat$education <- factor(dat[["Q-demos-education"]])
 dat$gender <- factor(dat[["Q-demos-gender"]])
-# Small "Prefer not to say" gender group (n = 11 in the survey) merged with
-# "Other" to avoid a near-empty factor level in the models.
+# Small "Prefer not to say" gender group merged into "Other" (near-empty level).
 dat$gender <- factor(ifelse(as.character(dat$gender) == "Prefer not to say",
                             "Other", as.character(dat$gender)))
 
+# ---- Sample and split ----
 cat(sprintf("year                  : %d\n", year))
 cat(sprintf("customers with defined underestimator : %s\n",
             sum(!is.na(customers$underestimator))))
 cat(sprintf("modelling sample      : %s (underestimator = 1: %s, %.1f%%)\n",
             format(nrow(dat), big.mark = ","), sum(dat$Y == "Yes"),
             100 * mean(dat$Y == "Yes")))
-left_missing <- rep(TRUE, nrow(dat))
-for (v in model_vars) left_missing <- left_missing & !is.na(dat[[v]])
-cat(sprintf("variables with any NA left : %s\n", sum(!left_missing)))
 
-# Stratified 75/25 split by class (course S2).
+# Stratified 75/25 split by class.
 set.seed(16487)
 train_index <- unlist(
   lapply(split(seq_len(nrow(dat)), dat$Y), function(ind) {
@@ -95,16 +88,19 @@ test_dat$Y <- droplevels(test_dat$Y)
 cat(sprintf("train / test          : %s / %s (test positives: %s)\n",
             nrow(train_dat), nrow(test_dat), sum(test_dat$Y == "Yes")))
 
-# Manual metrics (course S3) and ROC/AUC.
+# ---- Metrics helpers ----
+# Manual metrics and ROC/AUC.
 classification_metrics <- function(actual, predicted) {
   cm <- table(Actual = factor(actual, levels = c("No", "Yes")),
               Predicted = factor(predicted, levels = c("No", "Yes")))
   TN <- cm[1, 1]; FP <- cm[1, 2]; FN <- cm[2, 1]; TP <- cm[2, 2]
-  accuracy <- (TP + TN) / sum(cm)
-  sensitivity <- TP / (TP + FN)
-  specificity <- TN / (TN + FP)
-  precision <- TP / (TP + FP)
-  F1 <- 2 * precision * sensitivity / (precision + sensitivity)
+  accuracy <- if (sum(cm) == 0) NA_real_ else (TP + TN) / sum(cm)
+  sensitivity <- if (TP + FN == 0) NA_real_ else TP / (TP + FN)
+  specificity <- if (TN + FP == 0) NA_real_ else TN / (TN + FP)
+  precision <- if (TP + FP == 0) NA_real_ else TP / (TP + FP)
+  F1 <- if (is.na(precision) || is.na(sensitivity) ||
+            precision + sensitivity == 0) NA_real_ else
+    2 * precision * sensitivity / (precision + sensitivity)
   c(Accuracy = accuracy, Sensitivity = sensitivity, Specificity = specificity,
     Precision = precision, F1 = F1)
 }
@@ -113,22 +109,28 @@ roc_values <- function(actual, prob) {
   actual_bin <- ifelse(actual == "Yes", 1, 0)
   roc_thresholds <- sort(unique(c(0, prob, 1)))
   roc_df <- data.frame(Threshold = roc_thresholds, FPR = NA_real_, TPR = NA_real_)
+  n_pos <- sum(actual_bin == 1)
+  n_neg <- sum(actual_bin == 0)
   for (i in seq_along(roc_thresholds)) {
     pred <- ifelse(prob >= roc_thresholds[i], 1, 0)
-    roc_df$TPR[i] <- sum(pred == 1 & actual_bin == 1) / sum(actual_bin == 1)
-    roc_df$FPR[i] <- sum(pred == 1 & actual_bin == 0) / sum(actual_bin == 0)
+    if (n_pos > 0) roc_df$TPR[i] <- sum(pred == 1 & actual_bin == 1) / n_pos
+    if (n_neg > 0) roc_df$FPR[i] <- sum(pred == 1 & actual_bin == 0) / n_neg
   }
   roc_df
 }
 
 auc_manual <- function(roc_df) {
-  ord <- order(roc_df[, "FPR"])
+  # Undefined when the test set has only one class.
+  if (any(!is.finite(roc_df[, "FPR"])) || any(!is.finite(roc_df[, "TPR"]))) {
+    return(NA_real_)
+  }
+  ord <- order(roc_df[, "FPR"], roc_df[, "TPR"])
   fpr <- roc_df[ord, "FPR"]
   tpr <- roc_df[ord, "TPR"]
   sum(diff(fpr) * (head(tpr, -1) + tail(tpr, -1)) / 2)
 }
 
-# --- Logistic regressions ---------------------------------------------------
+# ---- Logistic regressions ----
 baseline_formula <- Y ~ howmany + hh_size + age + income + education + gender
 extended_formula <- Y ~ howmany + hh_size + age + income + education + gender +
   negative_shock + logistical_shock + current_smoker + current_marijuana +
@@ -137,8 +139,7 @@ extended_formula <- Y ~ howmany + hh_size + age + income + education + gender +
 logit_base <- glm(baseline_formula, data = train_dat, family = binomial)
 logit_ext  <- glm(extended_formula, data = train_dat, family = binomial)
 
-# Solo-account robustness check for the extended model. `howmany` is constant
-# in this subset, so it is left out of the formula.
+# Solo-account check for the extended model (`howmany` is constant: dropped).
 solo_formula <- Y ~ hh_size + age + income + education + gender +
   negative_shock + logistical_shock + current_smoker + current_marijuana +
   current_alcohol + factor1 + factor2
@@ -155,7 +156,7 @@ prob_ext  <- predict(logit_ext, newdata = test_dat, type = "response")
 pred_base <- ifelse(prob_base >= 0.5, "Yes", "No")
 pred_ext  <- ifelse(prob_ext >= 0.5, "Yes", "No")
 
-# --- Decision tree (course S3: Gini tree, 1-SE pruning) ---------------------
+# ---- Decision tree (Gini, 1-SE pruning) ----
 tree_fit <- rpart(Y ~ howmany + hh_size + age + income + education + gender +
                     negative_shock + logistical_shock + current_smoker +
                     current_marijuana + current_alcohol + factor1 + factor2,
@@ -166,13 +167,15 @@ cp_table <- tree_fit$cptable
 min_xerror_row <- which.min(cp_table[, "xerror"])
 cp_limit <- cp_table[min_xerror_row, "xerror"] + cp_table[min_xerror_row, "xstd"]
 acceptable_rows <- which(cp_table[, "xerror"] <= cp_limit)
-best_row <- max(acceptable_rows)
+# cptable runs from largest to smallest CP, so the 1-SE rule takes the largest
+# CP among the acceptable rows (the simplest tree).
+best_row <- acceptable_rows[which.max(cp_table[acceptable_rows, "CP"])]
 best_cp <- cp_table[best_row, "CP"]
 pruned_tree <- prune(tree_fit, cp = best_cp)
 pred_tree <- predict(pruned_tree, newdata = test_dat, type = "class")
 prob_tree <- predict(pruned_tree, newdata = test_dat, type = "prob")[, "Yes"]
 
-# --- Random forest (course S3) ----------------------------------------------
+# ---- Random forest ----
 set.seed(123)
 rf_fit <- randomForest(Y ~ howmany + hh_size + age + income + education +
                          gender + negative_shock + logistical_shock +
@@ -182,7 +185,7 @@ rf_fit <- randomForest(Y ~ howmany + hh_size + age + income + education +
 pred_rf <- predict(rf_fit, newdata = test_dat)
 prob_rf <- predict(rf_fit, newdata = test_dat, type = "prob")[, "Yes"]
 
-# --- Evaluation table -------------------------------------------------------
+# ---- Evaluation ----
 models <- list(
   "Logistic baseline" = list(pred = pred_base, prob = prob_base),
   "Logistic extended" = list(pred = pred_ext, prob = prob_ext),
@@ -205,9 +208,8 @@ rownames(results) <- NULL
 cat("\nTest-set performance (threshold 0.5):\n")
 print(results)
 
-# Class imbalance warning: with ~9% positives, threshold 0.5 predicts almost no
-# positives. Report sensitivity/specificity trade-off at lower thresholds too
-# (course S3 threshold tuning) and rely on AUC for discrimination.
+# ~9% positives: at 0.5 almost nothing is predicted positive, so also report
+# lower thresholds and rely on AUC for discrimination.
 thresholds <- c(0.1, 0.2, 0.3, 0.5)
 threshold_results <- do.call(rbind, lapply(names(models), function(m) {
   do.call(rbind, lapply(thresholds, function(t) {
@@ -243,26 +245,28 @@ cat("\nBaseline logistic coefficients (odds ratios):\n")
 print(round(exp(coef(logit_base)), 3))
 cat("\nExtended logistic coefficients (odds ratios):\n")
 print(round(exp(coef(logit_ext)), 3))
+# Profile-likelihood CI computed once, reused for the print and the CSV.
+ci_ext <- confint(logit_ext)
 cat("\nExtended logistic 95% CI for odds ratios:\n")
-print(round(exp(confint(logit_ext)), 3))
+print(round(exp(ci_ext), 3))
 
 cat("\nPruned tree: CP =", best_cp, "leaves =",
     sum(pruned_tree$frame$var == "<leaf>"), "\n")
 cat("\nRandom forest importance:\n")
 print(round(importance(rf_fit), 1))
 
-# Save local outputs (gitignored CSVs).
+# ---- Output ----
 write.csv(results, sprintf("classification_results_%d.csv", year), row.names = FALSE)
 write.csv(data.frame(term = names(coef(logit_base)),
                      odds_ratio = exp(coef(logit_base))),
           sprintf("logit_baseline_or_%d.csv", year), row.names = FALSE)
 write.csv(data.frame(term = names(coef(logit_ext)),
                      odds_ratio = exp(coef(logit_ext)),
-                     ci_low = exp(confint(logit_ext))[, 1],
-                     ci_high = exp(confint(logit_ext))[, 2]),
+                     ci_low = exp(ci_ext)[, 1],
+                     ci_high = exp(ci_ext)[, 2]),
           sprintf("logit_extended_or_%d.csv", year), row.names = FALSE)
 
-# Figures for the report.
+# Figures.
 dir.create("report/figures", showWarnings = FALSE, recursive = TRUE)
 png(sprintf("report/figures/roc_%d.png", year), width = 800, height = 700)
 roc_base <- roc_values(test_dat$Y, prob_base)
@@ -294,8 +298,15 @@ par(mfrow = c(1, 1))
 dev.off()
 
 png(sprintf("report/figures/tree_%d.png", year), width = 1000, height = 700)
-plot(pruned_tree, uniform = TRUE, margin = 0.1)
-text(pruned_tree, use.n = TRUE, all = TRUE, cex = 0.6)
+if (sum(pruned_tree$frame$var == "<leaf>") == 1) {
+  plot.new()
+  text(0.5, 0.5, sprintf(
+    "Pruned decision tree: single root (no splits)\nCP = %.4f, 1-SE rule", best_cp),
+    cex = 1.2)
+} else {
+  plot(pruned_tree, uniform = TRUE, margin = 0.1)
+  text(pruned_tree, use.n = TRUE, all = TRUE, cex = 0.6)
+}
 dev.off()
 
 png(sprintf("report/figures/rf_importance_%d.png", year), width = 800, height = 600)
