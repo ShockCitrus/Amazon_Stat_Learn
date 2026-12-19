@@ -118,6 +118,6 @@ print(coef_summary, row.names = FALSE)
 
 write.csv(coef_summary, paste0("regression_coefs_", year, ".csv"), row.names = FALSE)
 
-# Takeaway: Underestimators spend -$5.49 less per order overall (p = 0.042) and
+# Underestimators spend -$5.49 less per order overall (p = 0.042) and
 # -$8.23 less on solo accounts (p = 0.033), confirming that losing track of
 # orders comes from frequent smaller purchases rather than big-ticket splurges.
