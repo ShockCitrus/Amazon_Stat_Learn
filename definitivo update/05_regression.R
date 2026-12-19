@@ -1,15 +1,11 @@
 # ==============================================================================
 # 05_regression.R
-# Internal Question 5: Does losing track of order frequency lead to higher
+# Question 5: Does losing track of order frequency lead to higher
 # dollar spending per order (or smaller everyday orders)?
 #
-# Hypothesis: If underestimating comes from routine small purchases rather than
+# If underestimating comes from routine small purchases rather than
 # big-ticket splurges, underestimators will show equal or LOWER spend per order
 # once income, household size, account sharing, and reported frequency are fixed.
-#
-# Model Justification: `avg_spend_per_order` is a continuous dollar response, so
-# OLS (`lm()`, Iris lab) directly estimates the dollar gap with 95% CIs while
-# controlling for demographics and baseline habits.
 # ==============================================================================
 
 # Make sure 2021 customers and per-order spend are already loaded from earlier steps
@@ -78,7 +74,7 @@ print(p_spend)
 full_formula <- avg_spend_per_order ~ underestimator + negative_shock + logistical_shock +
   underest_neg + underest_logist + income + hh_size + howmany + how_oft
 
-# In solo_dat, howmany is always "1 (just me!)" so we leave it out of the formula
+# In solo_dat, howmany is always "1 (just me! option)" so we leave it out of the formula
 solo_formula <- avg_spend_per_order ~ underestimator + negative_shock + logistical_shock +
   underest_neg + underest_logist + income + hh_size + how_oft
 
@@ -110,6 +106,6 @@ print(coef_summary, row.names = FALSE)
 
 write.csv(coef_summary, paste0("regression_coefs_", year, ".csv"), row.names = FALSE)
 
-# Takeaway: Underestimators spend -$5.49 less per order overall (p = 0.042) and
+# Underestimators spend -$5.49 less per order overall (p = 0.042) and
 # -$8.23 less on solo accounts (p = 0.033)—so losing track comes from small
 # routine purchases, not big splurges.
