@@ -9,6 +9,15 @@
 .RData
 .Rproj.user/
 Rplots.pdf
+*.Rout
+
+# LaTeX build intermediates from report/build_pdf*.sh (PDFs stay tracked)
+report/*.aux
+report/*.log
+report/*.toc
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
 
 # renv
 renv/library/

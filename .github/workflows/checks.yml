@@ -3,6 +3,8 @@ name: checks
 on:
   pull_request:
     branches: [main, dev]
+  push:
+    branches: [main, dev]
 
 jobs:
   checks:
@@ -12,22 +14,82 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Guard: no data files may be committed (see AGENTS.md / .gitignore).
+      # On pull_request the diff is taken against the PR base branch. On push
+      # the whole pushed range (github.event.before..HEAD) is checked; a
+      # missing or zero `before` falls back to --root (first commit).
       - name: No data files committed
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -Ei '\.csv$' || true)
-          if [ -n "$files" ]; then
-            echo "CSV files must not be committed:"; echo "$files"; exit 1
+          set -e
+          pattern='\.(csv|tsv|psv|rds|rda|rdata|parquet|feather|json|sas7bdat|xlsx?)$'
+          zero_sha='0000000000000000000000000000000000000000'
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_REF" ]; then
+            range=("origin/$BASE_REF...HEAD")
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "$zero_sha" ] &&
+               git rev-parse --verify -q "$BEFORE_SHA" >/dev/null; then
+            range=("$BEFORE_SHA...HEAD")
+          elif git rev-parse --verify -q HEAD^ >/dev/null; then
+            range=("HEAD^...HEAD")
+          else
+            range=(--root HEAD)
+          fi
+          echo "Checking changed files in range: ${range[*]}"
+          failed=0
+          while IFS= read -r -d '' f; do
+            if printf '%s\n' "$f" | grep -Eiq "$pattern"; then
+              echo "Data file must not be committed: $f" >&2
+              failed=1
+            fi
+          done < <(git diff --name-only -z --diff-filter=ACMR "${range[@]}" || echo "git diff failed" >&2)
+          if [ "$failed" -ne 0 ]; then
+            echo "Data files are local only and gitignored (see .gitignore)." >&2
+            exit 1
           fi
 
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
 
+      # Parse every tracked .R script. Filenames are passed as arguments (not
+      # interpolated into R source) and read NUL-separated, so names with spaces
+      # or quotes are safe. The loop runs in the current shell so `status`
+      # survives and the step fails if any script fails to parse.
       - name: R scripts parse
+        shell: bash
         run: |
           status=0
-          for f in $(git ls-files '*.R'); do
+          while IFS= read -r -d '' f; do
             echo "Parsing $f"
-            Rscript -e "parse(file='$f')" || status=1
-          done
+            Rscript -e 'invisible(parse(file = commandArgs(trailingOnly = TRUE)[1]))' "$f" || status=1
+          done < <(git ls-files -z '*.R')
+          exit $status
+
+      # Shell syntax check for every tracked build script (NUL-separated loop,
+      # filenames passed as arguments, same pattern as the .R parse step).
+      - name: Shell scripts parse
+        shell: bash
+        run: |
+          status=0
+          while IFS= read -r -d '' f; do
+            echo "bash -n $f"
+            bash -n "$f" || status=1
+          done < <(git ls-files -z '*.sh')
+          exit $status
+
+      # Lightweight checks in tests/*.R (base R only; print PASS/FAIL and exit
+      # non-zero on failure). No data files are needed. The nnet part of
+      # test_helpers.R is skipped on runners without nnet; the rest always runs.
+      - name: R checks
+        shell: bash
+        run: |
+          status=0
+          while IFS= read -r -d '' f; do
+            echo "Running $f"
+            Rscript "$f" || status=1
+          done < <(git ls-files -z 'tests/*.R')
           exit $status
