@@ -1,9 +1,8 @@
 # ==============================================================================
-# 03_clustering.R
-# Internal Question 3: Do underestimators concentrate in a "low-price,
+# Question 3: Do underestimators concentrate in a "low-price,
 # high-variety" buying profile—even among solo-account shoppers?
 #
-# Hypothesis: Customers buying cheap everyday items in multi-item baskets lose
+# We expect customers buying cheap everyday items in multi-item baskets lose
 # track much more often than rare high-ticket buyers—and this holds even when
 # no one shares the account. K-means + bootstrap 95% CIs (Wine & Penguins labs)
 # lets us test this without leaking `underestimator` into the clusters.
@@ -152,6 +151,6 @@ write.csv(data.frame(customer_id = clust_data$customer_id, cluster = clust_data$
 write.csv(profiles, paste0("cluster_profiles_", year, ".csv"), row.names = FALSE)
 write.csv(shares, paste0("cluster_shares_", year, ".csv"), row.names = FALSE)
 
-# Takeaway: High-ticket buyers (Cluster 1) almost never underestimate (1.3%),
+# High-ticket buyers (Cluster 1) almost never underestimate (1.3%),
 # whereas cheap/routine buyers (Clusters 2-3) underestimate ~9% overall and
 # ~6%-8% even on solo accounts—so buying style matters on its own.
