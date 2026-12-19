@@ -1,16 +1,7 @@
 # ==============================================================================
 # 04_classification.R
-# Internal Question 4: Is underestimating mainly explained by account sharing,
+# Question 4: Is underestimating mainly explained by account sharing,
 # or do demographics, life shocks, and buying style still matter?
-#
-# Hypothesis: Account sharing (`howmany`) will dominate, while buying cheaper
-# items (`factor1` negative) will still predict underestimating even when we
-# look only at solo accounts.
-#
-# Model Justification: Because `Y` is an imbalanced binary outcome (8.9% "Yes")
-# with mostly categorical survey predictors and two smooth factor scores,
-# Logistic Regression (`glm(..., family = binomial)`) beats trees/random forests
-# on test AUC (0.676 vs 0.627), lets us tune cutoffs, and gives clear odds ratios.
 # ==============================================================================
 
 # Make sure 2021 customers and factor scores are already in memory from earlier steps
@@ -18,7 +9,7 @@ if (!exists("features") || !exists("customers")) {
   source("02_features.R")
 }
 
-# --- Process 1: How do we build a leak-free classification sample? ------------
+# --- Process 1: How do we build a leak-free classification sample? ------------------
 feat_scores <- features[, c("customer_id", "factor1", "factor2")]
 names(feat_scores)[1] <- "Survey ResponseID"
 class_data <- merge(customers, feat_scores, by = "Survey ResponseID", all.x = TRUE, sort = FALSE)
@@ -39,11 +30,12 @@ dat$age <- factor(dat[["Q-demos-age"]])
 dat$income <- factor(dat[["Q-demos-income"]])
 dat$education <- factor(dat[["Q-demos-education"]])
 
-# Very few people picked "Prefer not to say" for gender, so merge with "Other" to avoid tiny cells
+# Very few people picked "Prefer not to say" for gender, so we basically
+# merge with "Other" to avoid tiny cells
 gender_raw <- dat[["Q-demos-gender"]]
 dat$gender <- factor(ifelse(gender_raw == "Prefer not to say", "Other", gender_raw))
 
-# Stratified 75/25 split so both train and test keep ~8.9% underestimators
+# 75/25 split so both train and test keep ~8.9% underestimators
 set.seed(16487)
 train_index <- c()
 for (cls in levels(dat$Y)) {
@@ -212,5 +204,5 @@ write.csv(data.frame(term = names(coef(logit_base)), odds_ratio = exp(coef(logit
           paste0("logit_baseline_or_", year, ".csv"), row.names = FALSE)
 write.csv(or_table, paste0("logit_extended_or_", year, ".csv"), row.names = FALSE)
 
-# Takeaway: Account sharing (OR 2.59-3.20) and older age are the main drivers,
+# Account sharing (OR 2.59-3.20) and older age are the main drivers,
 # higher-priced shopping (`factor1` OR = 0.674) lowers risk, and life shocks do nothing.
