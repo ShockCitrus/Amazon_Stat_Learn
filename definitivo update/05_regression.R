@@ -1,5 +1,4 @@
 # ==============================================================================
-# 05_regression.R
 # Question 5: Does losing track of order frequency lead to higher
 # dollar spending per order (or smaller everyday orders)?
 #
