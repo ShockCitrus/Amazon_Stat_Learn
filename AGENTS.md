@@ -46,11 +46,14 @@ Input data and generated CSVs are local only and gitignored.
 - One numbered script per analysis stage; set `set.seed(...)` for anything
   stochastic.
 - Never push directly to `main` or `dev`. Branch from `dev`, open a PR into
-  `dev` using the template, wait for CI checks to pass, squash-merge and delete
-  the branch. `dev` → `main` only at milestones via merge commit, then tag.
-  Branch protection is unavailable on this free private repo, so this is
-  convention, not enforced. Teammates manage their own GitHub accounts,
-  reviews and invitations — do not act on their behalf.
+  `dev` using the template, wait for CI checks to pass, get `@ShockCitrus`
+  approval, squash-merge and delete the branch. `dev` → `main` only at
+  milestones via merge commit, then tag. The `protect-main-dev` ruleset on the
+  (now public) repo enforces this: no direct pushes or force-pushes, the
+  `checks` status check and one approving review from the code owner in
+  `.github/CODEOWNERS` (`@ShockCitrus`) are required; repository admins can
+  bypass in an emergency. Teammates manage their own GitHub accounts, reviews
+  and invitations — do not act on their behalf.
 - Commit messages: imperative mood, one-line summary.
 
 ## Project memory
