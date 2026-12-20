@@ -10,11 +10,12 @@ check. Full proposal: `docs/proposal.pdf`.
 | Stage | Script | Status |
 |---|---|---|
 | Full-history item-level merge | `merge_datasets.R` | done |
-| Filter to 2021 and join survey | `01_build_dataset.R` | done |
-| Customer-level aggregation, `underestimator`, subsets | `01_build_dataset.R` (extend) | next |
-| Per-order features, factor analysis, k-means | `02_features.R`, `03_clustering.R` | planned |
-| Classification for `underestimator` | `04_classification.R` | planned |
-| Regression for spend per order / overspending | `05_regression.R` | planned |
+| Filter one year, join survey, customer aggregation, `underestimator`, subsets | `01_build_dataset.R` | done |
+| Per-order features and factor analysis | `02_features.R` | done |
+| K-means buying-style profiles | `03_clustering.R` | done |
+| Classification for `underestimator` | `04_classification.R` | done |
+| Regression for spend per order / overspending | `05_regression.R` | done |
+| 2022 order-rate robustness check | `06_robustness.R` | done |
 
 `README.md` has the data description and research question; `CONTRIBUTING.md`
 and `docs/team-workflow.md` have workflow details.
@@ -24,8 +25,13 @@ and `docs/team-workflow.md` have workflow details.
 ```r
 # from the repository root; requires local survey.csv and amazon-purchases.csv
 Rscript merge_datasets.R        # -> amazon_merged.csv (full history, item level)
-Rscript 01_build_dataset.R      # -> amazon_2021.csv (default year 2021)
-Rscript 01_build_dataset.R 2022 # robustness year -> amazon_2022.csv
+Rscript 01_build_dataset.R      # -> amazon_2021.csv, customers_2021.csv (default year 2021)
+Rscript 02_features.R           # -> orders_2021.csv, features_2021.csv
+Rscript 03_clustering.R         # -> clusters_2021.csv, cluster_profiles_2021.csv, cluster_shares_2021.csv
+Rscript 04_classification.R     # -> classification_*.csv, logit_*_or_2021.csv
+Rscript 05_regression.R         # -> regression_coefs_2021.csv
+Rscript 01_build_dataset.R 2022 # robustness year -> amazon_2022.csv, customers_2022.csv
+Rscript 06_robustness.R         # 2022 order-rate check -> robustness_2022.csv
 ```
 
 Input data and generated CSVs are local only and gitignored.

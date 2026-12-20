@@ -98,3 +98,16 @@ knows it. Depth labels ("provisional / lecture unconfirmed") and week-number
 ambiguities are dropped — all recorded constructs are simply "seen in the
 supplied lab code". More lab files can be added to the local materials folder
 and `references/` if supplied later.
+
+## D011 — Adopt the `definitivo update` 01–06 scripts as the pipeline
+
+The pipeline on `dev` is the six-stage `01_build_dataset.R`–`06_robustness.R`
+set from the `definitivo update/` folder of the team's
+`update_plot+reduction` branch (2026-12-19 state), copied verbatim to the
+repository root and replacing `01_build_dataset.R`. Later stages call
+`source()` on earlier scripts when their objects are not already in memory, so
+each can run from the repository root.
+
+*Why:* that folder was the version the team was actually working with; the
+source branch keeps its own duplicate scripts and folder untouched rather than
+being merged into `dev`.
