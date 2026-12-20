@@ -7,11 +7,11 @@
 # will separate price level from basket size/variety cleanly.
 # ==============================================================================
 
-if (!exists("year")) year <- 2021
+if (!exists("year") || !is.numeric(year) || length(year) != 1 || is.na(year)) year <- 2021
 
 # Run stage 1 if the merged data for `year` isn't already in our RStudio environment
-merged_year <- if (exists("merged") && nrow(merged) > 0) suppressWarnings(as.integer(substr(merged[["Order Date"]][1], 1, 4))) else NA_integer_
-if (!exists("merged") || !exists("customers") || is.na(merged_year) || merged_year != year) {
+merged_year <- if (exists("merged") && is.data.frame(merged) && nrow(merged) > 0) suppressWarnings(as.integer(substr(merged[["Order Date"]][1], 1, 4))) else NA_integer_
+if (!exists("merged") || !is.data.frame(merged) || !exists("customers") || !is.data.frame(customers) || is.na(merged_year) || merged_year != year) {
   source("01_build_dataset.R")
 }
 
