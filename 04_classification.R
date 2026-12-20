@@ -197,6 +197,9 @@ p_or <- ggplot(or_plot_df, aes(x = Label, y = odds_ratio)) +
   theme_minimal()
 print(p_or)
 
+key_or_print <- or_plot_df[, c("Label", "odds_ratio", "ci_low", "ci_high")]
+key_or_print[, 2:4] <- round(key_or_print[, 2:4], 3)
+print(key_or_print, row.names = FALSE)
 cat("Solo-account Extended AUC:", round(solo_auc, 3), "\n")
 
 write.csv(results, paste0("classification_results_", year, ".csv"), row.names = FALSE)
