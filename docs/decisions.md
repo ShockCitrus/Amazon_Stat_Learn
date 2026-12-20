@@ -111,3 +111,18 @@ each can run from the repository root.
 *Why:* that folder was the version the team was actually working with; the
 source branch keeps its own duplicate scripts and folder untouched rather than
 being merged into `dev`.
+
+## D012 — Branch protection enforced on `main` and `dev` (supersedes part of D003)
+
+On 2026-12-20 the repository is public, so the ruleset `protect-main-dev` was
+enabled on `refs/heads/main` and `refs/heads/dev`, replacing the "convention
+only" part of D003. It blocks deletions and force-pushes, requires a pull
+request with one approving review and review from the code owner in
+`.github/CODEOWNERS` (`@ShockCitrus`), and requires the `checks` status check
+with the branch up to date. Repository admins (the code owner) can bypass the
+ruleset for emergencies or to merge their own PRs.
+
+*Why:* on 2026-12-20 eight commits adding scripts 01–06 were pushed directly
+to `main`, bypassing `dev`, PR review and CI; the team agreed that `main` and
+`dev` must only move through reviewed PRs, and as a public repo GitHub
+rulesets are free.
