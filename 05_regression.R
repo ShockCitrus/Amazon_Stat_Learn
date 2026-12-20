@@ -123,10 +123,6 @@ coef_summary <- rbind(
 )
 print(coef_summary, row.names = FALSE)
 
-est_full <- coef_summary$Estimate[coef_summary$Model == "Full sample" & coef_summary$Term == "underestimator"]
-est_solo <- coef_summary$Estimate[coef_summary$Model == "Solo account" & coef_summary$Term == "underestimator"]
-fmt_dollar <- function(x) paste0(ifelse(x < 0, "-$", "+$"), sprintf("%.2f", abs(x)))
-
 p_spend <- ggplot(spend_df, aes(x = Sample, y = Mean, fill = Group)) +
   geom_col(position = position_dodge(width = 0.6), width = 0.5) +
   geom_errorbar(aes(ymin = Mean - 1.96 * SE, ymax = Mean + 1.96 * SE),
@@ -134,7 +130,7 @@ p_spend <- ggplot(spend_df, aes(x = Sample, y = Mean, fill = Group)) +
   scale_fill_manual(values = c("#4C78A8", "#E45756")) +
   labs(
     title = "Average Spend per Order: Underestimators vs. Others (95% CI)",
-    subtitle = paste0("Adjusted OLS gap: Full ", fmt_dollar(est_full), "/order | Solo account ", fmt_dollar(est_solo), "/order"),
+    subtitle = "Underestimators actually spend less per order in both the full and solo-account samples",
     x = NULL,
     y = "Mean spend per order ($)",
     fill = NULL
