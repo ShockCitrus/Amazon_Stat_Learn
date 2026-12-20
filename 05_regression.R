@@ -9,12 +9,13 @@
 
 library(ggplot2)
 
-if (!exists("year")) year <- 2021
+if (!exists("year") || !is.numeric(year) || length(year) != 1 || is.na(year)) year <- 2021
 
 # Make sure customers and per-order spend are loaded and aligned to the same year
-cust_yr <- if (exists("customers")) attr(customers, "year") else NULL
-feat_yr <- if (exists("features")) attr(features, "year") else NULL
-if (!exists("features") || !exists("customers") ||
+cust_yr <- if (exists("customers") && is.data.frame(customers)) attr(customers, "year") else NULL
+feat_yr <- if (exists("features") && is.data.frame(features)) attr(features, "year") else NULL
+if (!exists("features") || !is.data.frame(features) ||
+    !exists("customers") || !is.data.frame(customers) ||
     (!is.null(cust_yr) && !identical(cust_yr, year)) ||
     (!is.null(feat_yr) && !identical(feat_yr, year)) ||
     !setequal(customers[["Survey ResponseID"]], features$customer_id)) {
