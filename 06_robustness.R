@@ -9,7 +9,7 @@
 
 # --- Process 1: How do 2021 and 2022 order rates and shares compare? ----------
 # Grab the 2021 customer table (running 01 if not in memory yet), then rerun 01 for 2022
-if (!exists("customers") || !exists("year") || year != 2021) {
+if (!exists("customers") || !is.data.frame(customers) || !exists("year") || !is.numeric(year) || length(year) != 1 || is.na(year) || year != 2021) {
   year <- 2021
   source("01_build_dataset.R")
 }
@@ -24,7 +24,7 @@ tryCatch(
   finally = {
     # Always restore workspace state back to 2021 even if the 2022 run fails
     customers <- d2021
-    if (exists("merged")) rm(merged)
+    if (exists("merged", inherits = FALSE)) rm(merged)
     year <- 2021
   }
 )
