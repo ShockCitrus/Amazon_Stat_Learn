@@ -7,6 +7,8 @@
 # for customers active in both years.
 # ==============================================================================
 
+library(ggplot2)
+
 # --- Process 1: How do 2021 and 2022 order rates and shares compare? ----------
 # Grab the 2021 customer table (running 01 if not in memory yet), then rerun 01 for 2022
 if (!exists("customers") || !is.data.frame(customers) || !exists("year") || !is.numeric(year) || length(year) != 1 || is.na(year) || year != 2021) {
@@ -56,6 +58,30 @@ summarise_year <- function(d, yr) {
 
 robust_table <- rbind(summarise_year(d2021, 2021), summarise_year(d2022, 2022))
 print(robust_table, row.names = FALSE)
+
+robust_plot_df <- data.frame(
+  Year = factor(rep(c(2021, 2022), each = 3)),
+  Subset = factor(
+    rep(c("Full sample", "Solo account", "Solo account + household"), 2),
+    levels = c("Full sample", "Solo account", "Solo account + household")
+  ),
+  Pct = c(
+    robust_table$UnderestimatorPct[1], robust_table$SoloAccountUnderestPct[1], robust_table$SoloHouseholdUnderestPct[1],
+    robust_table$UnderestimatorPct[2], robust_table$SoloAccountUnderestPct[2], robust_table$SoloHouseholdUnderestPct[2]
+  )
+)
+
+p_robust <- ggplot(robust_plot_df, aes(x = Subset, y = Pct, fill = Year)) +
+  geom_col(position = position_dodge(width = 0.6), width = 0.5) +
+  scale_fill_manual(values = c("#4C78A8", "#72B7B2")) +
+  labs(
+    title = "Underestimator Prevalence: 2021 vs. 2022 Robustness Check",
+    subtitle = "Same solo vs. shared pattern appears in both years (slightly lower rates in 2022)",
+    x = NULL,
+    y = "Underestimators (%)"
+  ) +
+  theme_minimal()
+print(p_robust)
 
 # --- Process 2: Do the same customers keep their status across 2021 & 2022? ---
 both_years <- merge(
