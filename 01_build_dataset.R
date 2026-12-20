@@ -1,75 +1,142 @@
-#!/usr/bin/env Rscript
-# Stage 01: build the analysis base dataset for one calendar year.
+# ==============================================================================
+# Root Question: Is underestimating Amazon order frequency mainly caused by
+# account sharing, or do solo shoppers also lose track when they buy low-priced
+# everyday items—and does it lead to higher spend per order? (underestimating 
+# is defined inside the pdf)
 #
-# The proposal restricts each customer to a single year of transactions (2021,
-# post-COVID buying behaviour), because the full table is too large. This script
-# filters the item-level purchases to that year and attaches the customer's
-# survey answers. Rows stay item-level here; grouping items into orders and
-# building `underestimator` and the analysis subsets happen in the next stage.
-#
-# The year is a parameter so the same code can produce the 2022 robustness table.
-#
-# Usage:
-#   Rscript 01_build_dataset.R [year] [purchases.csv] [survey.csv] [output.csv]
-#
-# Defaults: year 2021, amazon-purchases.csv, survey.csv, amazon_<year>.csv
+# Question 1: How do we measure true vs. self-reported order frequency
+# cleanly for one year (2021)?
+# We expect that grouping item rows by (customer, Order Date) and comparing actual
+# monthly orders against each survey bracket will isolate well-defined
+# underestimators without mixing multi-year habits.
+# ==============================================================================
 
-suppressPackageStartupMessages(library(data.table))
+library(ggplot2)
 
-args <- commandArgs(trailingOnly = TRUE)
-year           <- if (length(args) >= 1) as.integer(args[1]) else 2021L
-purchases_path <- if (length(args) >= 2) args[2] else "amazon-purchases.csv"
-survey_path    <- if (length(args) >= 3) args[3] else "survey.csv"
-output_path    <- if (length(args) >= 4) args[4] else sprintf("amazon_%d.csv", year)
-KEY <- "Survey ResponseID"
+# Default to 2021 (cleanest post-COVID year); we'll switch this to 2022 at the end
+# when we check if habits stayed similar across years
+if (!exists("year")) year <- 2021
 
-if (is.na(year)) stop("year must be a 4-digit calendar year, e.g. 2021")
-
-# Read everything as character so values are preserved exactly (product titles
-# contain quotes and commas). read.csv handles standard CSV escaping; fread in
-# this environment does not (see CONTRIBUTING.md).
-read_raw <- function(path) {
-  as.data.table(read.csv(path, check.names = FALSE, colClasses = "character",
-                         na.strings = character(0), comment.char = "",
-                         encoding = "UTF-8"))
+# --- Process 1: How do we isolate one clean year of purchases? ----------------
+# Read the raw files once and keep them in memory so switching years later is fast.
+# check.names = FALSE keeps hyphens/spaces in survey headers; character prevents quote bugs.
+if (!exists("purchases_raw")) {
+  purchases_raw <- read.csv(
+    "amazon-purchases.csv",
+    check.names = FALSE,
+    colClasses = "character",
+    na.strings = character(0),
+    comment.char = "",
+    encoding = "UTF-8"
+  )
 }
 
-purchases <- read_raw(purchases_path)
-survey    <- read_raw(survey_path)
-
-if (!KEY %in% names(purchases)) stop("Purchases file is missing the key column")
-if (!KEY %in% names(survey))    stop("Survey file is missing the key column")
-if (!"Order Date" %in% names(purchases)) stop("Purchases file is missing 'Order Date'")
-
-n_input <- nrow(purchases)
-dates <- as.Date(purchases[["Order Date"]], format = "%Y-%m-%d")
-if (anyNA(dates)) {
-  stop(sprintf("%d purchase rows have an unparseable Order Date", sum(is.na(dates))))
+if (!exists("survey")) {
+  survey <- read.csv(
+    "survey.csv",
+    check.names = FALSE,
+    colClasses = "character",
+    na.strings = character(0),
+    comment.char = "",
+    encoding = "UTF-8"
+  )
+  survey <- survey[!duplicated(survey[["Survey ResponseID"]]), ]
 }
 
-purchases <- purchases[format(dates, "%Y") == as.character(year)]
-if (nrow(purchases) == 0L) stop(sprintf("No purchases found in %d", year))
+purchases <- purchases_raw[substr(purchases_raw[["Order Date"]], 1, 4) == as.character(year), ]
+merged <- merge(purchases, survey, by = "Survey ResponseID", all.x = TRUE, sort = FALSE)
 
-if (anyDuplicated(survey[[KEY]])) {
-  warning("duplicate survey ids found; keeping the first row per customer")
-  survey <- unique(survey, by = KEY)
-}
+# --- Process 2: How many distinct orders does each customer actually place? ---
+id <- merged[["Survey ResponseID"]]
+order_date <- merged[["Order Date"]]
+category <- merged[["Category"]]
 
-# Left join that keeps the filtered purchases' row order.
-merged <- survey[purchases, on = KEY]
-survey_cols <- setdiff(names(survey), KEY)
-setcolorder(merged, c(names(purchases), survey_cols))
+n_items_tab <- table(id)
 
-n_missing_survey <- sum(!merged[[KEY]] %in% survey[[KEY]])
+# Glue ID and date together so each day counts as 1 order even if multiple items were bought
+uniq_date <- !duplicated(paste(id, order_date, sep = "|"))
+n_orders_tab <- table(id[uniq_date])
 
-cat(sprintf("year                   : %d\n", year))
-cat(sprintf("purchase rows in       : %s\n", format(n_input, big.mark = ",")))
-cat(sprintf("purchase rows kept     : %s\n", format(nrow(merged), big.mark = ",")))
-cat(sprintf("customers with orders  : %s\n", format(uniqueN(merged[[KEY]]), big.mark = ",")))
-cat(sprintf("survey customers       : %s\n", format(nrow(survey), big.mark = ",")))
-cat(sprintf("rows without survey    : %s\n", format(n_missing_survey, big.mark = ",")))
-cat(sprintf("date range             : %s to %s\n", min(dates[format(dates, "%Y") == as.character(year)]),
-    max(dates[format(dates, "%Y") == as.character(year)])))
-cat(sprintf("output                 : %s (%d columns)\n", output_path, ncol(merged)))
+has_cat <- category != ""
+uniq_cat <- !duplicated(paste(id[has_cat], category[has_cat], sep = "|"))
+n_cats_tab <- table(id[has_cat][uniq_cat])
 
-fwrite(merged, output_path)
+items_summary <- data.frame(
+  "Survey ResponseID" = names(n_items_tab),
+  n_items = as.integer(n_items_tab),
+  n_categories = as.integer(n_cats_tab[names(n_items_tab)]),
+  n_orders = as.integer(n_orders_tab[names(n_items_tab)]),
+  check.names = FALSE,
+  stringsAsFactors = FALSE
+)
+items_summary$n_categories[is.na(items_summary$n_categories)] <- 0L
+
+customers <- merge(items_summary, survey, by = "Survey ResponseID", all.x = TRUE, sort = FALSE)
+customers$orders_per_month <- customers$n_orders / 12
+
+# --- Process 3: Who qualifies as an underestimator vs. excluded (>10)? --------
+# "More than 10 times per month" has no upper limit, so we leave it as NA
+reported_often <- customers[["Q-amazon-use-how-oft"]]
+customers$reported_often <- reported_often
+customers$reported_upper <- ifelse(
+  reported_often == "Less than 5 times per month", 5,
+  ifelse(reported_often == "5 - 10 times per month", 10, NA_real_)
+)
+customers$underestimator <- ifelse(
+  is.na(customers$reported_upper),
+  NA_integer_,
+  as.integer(customers$orders_per_month > customers$reported_upper)
+)
+
+# Plot actual orders vs. the 5 and 10 cutoffs so we can visually see the underestimator tails
+plot_df <- customers
+plot_df$reported_often <- factor(
+  plot_df$reported_often,
+  levels = c("Less than 5 times per month", "5 - 10 times per month", "More than 10 times per month")
+)
+
+p_freq <- ggplot(plot_df, aes(x = orders_per_month)) +
+  geom_histogram(binwidth = 0.5, fill = "#4C78A8", color = "white") +
+  geom_vline(data = data.frame(
+    reported_often = factor(c("Less than 5 times per month", "5 - 10 times per month"),
+                            levels = levels(plot_df$reported_often)),
+    cutoff = c(5, 10)
+  ), aes(xintercept = cutoff), linetype = "dashed", color = "#E45756", linewidth = 0.9) +
+  facet_wrap(~ reported_often, ncol = 1, scales = "free_y") +
+  coord_cartesian(xlim = c(0, 20)) +
+  labs(
+    title = paste("Actual monthly orders vs. self-reported frequency (", year, ")", sep = ""),
+    subtitle = "Dashed red lines mark the upper bound where customers become underestimators",
+    x = "Actual orders per month (n_orders / 12)",
+    y = "Number of customers"
+  ) +
+  theme_minimal()
+print(p_freq)
+
+# --- Process 4: Which account-sharing, shock, and habit flags do we need? -----
+customers$solo_account <- as.integer(customers[["Q-amazon-use-howmany"]] == "1 (just me!)")
+customers$solo_household <- as.integer(customers[["Q-amazon-use-hh-size"]] == "1 (just me!)")
+
+life_changes <- customers[["Q-life-changes"]]
+customers$lost_job <- as.integer(grepl("Lost a job", life_changes))
+customers$divorce <- as.integer(grepl("Divorce", life_changes))
+customers$moved <- as.integer(grepl("Moved place of residence", life_changes))
+customers$had_child <- as.integer(grepl("Had a child", life_changes))
+customers$pregnant <- as.integer(grepl("Became pregnant", life_changes))
+
+# Group major negative events vs. moving/family changes so cells aren't too sparse
+customers$negative_shock <- as.integer(customers$lost_job == 1 | customers$divorce == 1)
+customers$logistical_shock <- as.integer(customers$moved == 1 | customers$had_child == 1 | customers$pregnant == 1)
+
+customers$current_smoker <- as.integer(customers[["Q-substance-use-cigarettes"]] == "Yes")
+customers$current_marijuana <- as.integer(customers[["Q-substance-use-marijuana"]] == "Yes")
+customers$current_alcohol <- as.integer(customers[["Q-substance-use-alcohol"]] == "Yes")
+
+write.csv(merged, paste0("amazon_", year, ".csv"), row.names = FALSE)
+write.csv(customers, paste0("customers_", year, ".csv"), row.names = FALSE)
+
+cat("Year:", year, "| Customers:", nrow(customers), "| Orders:", sum(customers$n_orders), "\n")
+print(table(customers$underestimator, useNA = "ifany"))
+
+#  In 2021, 393 of 4,490 defined customers (8.75%) cross their reported
+# bracket (with 372 in ">10/month" kept as NA). Now we move on to buying-style features.
