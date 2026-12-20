@@ -7,7 +7,9 @@ survey. The full project proposal is in [`docs/proposal.pdf`](docs/proposal.pdf)
 
 Why does **actual** order frequency (derived from transaction data) differ from
 the **self-reported** frequency in `Q-amazon-use-how-oft`? Two non-exclusive
-hypotheses:1. **Shared accounts / households** — orders are placed by other people, or
+hypotheses:
+
+1. **Shared accounts / households** — orders are placed by other people, or
    through household routines (also memory bias, subscriptions).
 2. **Unmonitored / impulsive buying** — fragmented, low-ticket, high-variety
    purchases consistent with mood regulation, predicted by buying style,
