@@ -15,12 +15,12 @@ library(ggplot2)
 
 # Default to 2021 (cleanest post-COVID year); we'll switch this to 2022 at the end
 # when we check if habits stayed similar across years
-if (!exists("year")) year <- 2021
+if (!exists("year") || !is.numeric(year) || length(year) != 1 || is.na(year)) year <- 2021
 
 # --- Process 1: How do we isolate one clean year of purchases? ----------------
 # Read the raw files once and keep them in memory so switching years later is fast.
 # check.names = FALSE keeps hyphens/spaces in survey headers; character prevents quote bugs.
-if (!exists("purchases_raw")) {
+if (!exists("purchases_raw") || !is.data.frame(purchases_raw)) {
   purchases_raw <- read.csv(
     "amazon-purchases.csv",
     check.names = FALSE,
@@ -31,7 +31,7 @@ if (!exists("purchases_raw")) {
   )
 }
 
-if (!exists("survey")) {
+if (!exists("survey") || !is.data.frame(survey)) {
   survey <- read.csv(
     "survey.csv",
     check.names = FALSE,
