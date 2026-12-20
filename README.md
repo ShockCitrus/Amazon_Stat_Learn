@@ -23,8 +23,8 @@ hypotheses:
 | Filter to one year, join survey, customer aggregation, `underestimator`, subsets | `01_build_dataset.R` | done |
 | Per-order features and factor analysis | `02_features.R` | done |
 | K-means buying-style profiles | `03_clustering.R` | done |
-| Logistic regression / tree / random forest for `underestimator` | `04_classification.R` | done |
-| Spend-per-order and overspending regression | `05_regression.R` | done |
+| Logistic regression for `underestimator` (baseline vs extended) | `04_classification.R` | done |
+| Spend-per-order regression (full sample and solo-account) | `05_regression.R` | done |
 | 2022 order-rate robustness check | `06_robustness.R` | done |
 
 The analysis keeps 2021 transactions, groups item rows by customer and
@@ -36,9 +36,11 @@ analysis subsets (full sample, solo account, solo account and solo household).
 default; 2022 can be generated for the robustness check) and writes the
 customer-level table with `underestimator` and the analysis subsets.
 Stages `02`-`06` build per-order features/factor scores, k-means profiles,
-classification models, spend-per-order regressions and the 2022 robustness
-check. Each stage sources earlier scripts when their objects are not already in
-memory, so scripts can be run individually from the repository root.
+logistic regressions for `underestimator` (baseline vs extended with shocks,
+substance use and buying-style factors), spend-per-order regressions and the
+2022 robustness check. Each stage sources earlier scripts when their objects
+are not already in memory, so scripts can be run individually from the
+repository root.
 
 ## Data
 
@@ -72,8 +74,8 @@ Rscript merge_datasets.R          # full-history item-level merge -> amazon_merg
 Rscript 01_build_dataset.R        # 2021 analysis base -> amazon_2021.csv, customers_2021.csv
 Rscript 02_features.R             # per-order features/factors -> orders_2021.csv, features_2021.csv
 Rscript 03_clustering.R           # k-means profiles -> clusters_2021.csv, cluster_profiles_2021.csv, cluster_shares_2021.csv
-Rscript 04_classification.R       # -> classification_results_2021.csv, classification_thresholds_2021.csv, logit_*_or_2021.csv
-Rscript 05_regression.R           # spend per order / overspending -> regression_coefs_2021.csv
+Rscript 04_classification.R       # logistic models -> classification_results_2021.csv, classification_thresholds_2021.csv, logit_*_or_2021.csv
+Rscript 05_regression.R           # spend per order -> regression_coefs_2021.csv
 Rscript 01_build_dataset.R 2022   # robustness year -> amazon_2022.csv, customers_2022.csv
 Rscript 06_robustness.R           # 2022 order-rate check -> robustness_2022.csv
 ```
