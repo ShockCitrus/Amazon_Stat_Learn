@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] Branched from `dev` and targets `dev`
-- [ ] Scripts run end to end on the local data (`Rscript run_all.R` or the affected script)
+- [ ] Affected scripts run end to end on the local data (`Rscript <script>.R` from the repository root)
 - [ ] No CSV or generated data added
 - [ ] Seed set for any stochastic step
 - [ ] README / comments updated if behaviour changed

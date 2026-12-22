@@ -5,8 +5,9 @@
 # Purchases are one row per item (many per customer); the survey is one row per
 # customer, so we left-join survey answers onto every purchase row.
 #
-# Equivalent to merge_datasets.py. Reads with utils::read.csv (base R), which
-# unescapes standard CSV quoting correctly; joins and writes with data.table.
+# Legacy helper: merge_datasets.py (the earlier Python version of this join).
+# Reads with utils::read.csv (base R), which unescapes standard CSV quoting
+# correctly; joins and writes with data.table.
 #
 # Note: data.table::fread in this environment does not unescape doubled quotes
 # inside quoted fields (e.g. `8"" HD` stays as two quote characters), which
@@ -22,6 +23,9 @@ purchases_path <- if (length(args) >= 1) args[1] else "amazon-purchases.csv"
 survey_path    <- if (length(args) >= 2) args[2] else "survey.csv"
 output_path    <- if (length(args) >= 3) args[3] else "amazon_merged.csv"
 KEY <- "Survey ResponseID"
+
+if (!file.exists(purchases_path)) stop("Purchases file not found: ", purchases_path)
+if (!file.exists(survey_path))    stop("Survey file not found: ", survey_path)
 
 read_raw <- function(path) {
   # Read everything as character so nothing is silently coerced, and keep
@@ -49,11 +53,12 @@ merged <- survey[purchases, on = KEY]
 survey_cols <- setdiff(names(survey), KEY)
 setcolorder(merged, c(names(purchases), survey_cols))
 
+matched_ids    <- unique(purchases[[KEY]][purchases[[KEY]] %in% survey[[KEY]]])
 unmatched_ids  <- unique(purchases[[KEY]][!purchases[[KEY]] %in% survey[[KEY]]])
 unmatched_rows <- sum(!purchases[[KEY]] %in% survey[[KEY]])
 cat(sprintf("purchase rows written  : %s\n", format(nrow(merged), big.mark = ",")))
 cat(sprintf("survey rows available  : %s\n", format(nrow(survey),  big.mark = ",")))
-cat(sprintf("customers matched      : %s\n", format(uniqueN(purchases[[KEY]]), big.mark = ",")))
+cat(sprintf("customers matched      : %s\n", format(length(matched_ids), big.mark = ",")))
 cat(sprintf("unmatched customers    : %s\n", format(length(unmatched_ids), big.mark = ",")))
 cat(sprintf("unmatched purchase rows: %s\n", format(unmatched_rows, big.mark = ",")))
 cat(sprintf("output                 : %s (%d survey columns added)\n", output_path, length(survey_cols)))

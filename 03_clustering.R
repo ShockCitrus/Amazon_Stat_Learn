@@ -8,15 +8,31 @@
 # lets us test this without leaking `underestimator` into the clusters.
 # ==============================================================================
 
+library(ggplot2)
 library(cluster)
 
-# Reuse results from earlier scripts instead of reloading CSVs if already in memory
-if (!exists("features") || !exists("customers")) {
+if (!exists("year") || !is.numeric(year) || length(year) != 1 || is.na(year)) year <- 2021
+year <- as.integer(year)
+
+# Reuse results from earlier scripts only if they are valid for this year
+# (non-NULL integer year attributes and matching customer IDs); otherwise rebuild.
+stage_objects_valid <- function() {
+  feat_ok <- exists("features") && is.data.frame(features) &&
+    is.integer(attr(features, "year")) && identical(attr(features, "year"), year)
+  cust_ok <- exists("customers") && is.data.frame(customers) &&
+    is.integer(attr(customers, "year")) && identical(attr(customers, "year"), year)
+  feat_ok && cust_ok && setequal(customers[["Survey ResponseID"]], features$customer_id)
+}
+if (!stage_objects_valid()) {
   source("02_features.R")
+}
+if (!stage_objects_valid()) {
+  stop("03_clustering.R: features/customers are missing, invalid, or do not match year ",
+       year, " after sourcing 02_features.R.")
 }
 
 # --- Process 1: How do we prepare unlabeled buying-style data? ----------------
-cust_flags <- customers[, c("Survey ResponseID", "underestimator", "solo_account", "solo_household")]
+cust_flags <- customers[, c("Survey ResponseID", "n_orders", "underestimator", "solo_account", "solo_household")]
 names(cust_flags)[1] <- "customer_id"
 merged_feat <- merge(features, cust_flags, by = "customer_id", all.x = TRUE, sort = FALSE)
 
@@ -26,6 +42,13 @@ feature_vars <- c(
 )
 
 clust_data <- merged_feat[complete.cases(merged_feat[, feature_vars]), ]
+if (nrow(clust_data) == 0) {
+  stop("03_clustering.R: no complete customer feature rows available for clustering in year ", year, ".")
+}
+if (nrow(clust_data) < 6) {
+  stop("03_clustering.R: need at least 6 complete customers to evaluate K = 1..6; found ",
+       nrow(clust_data), ".")
+}
 # Scale first because avg_spend_per_order is in dollars while pct_cheap_items is 0-1
 X_scaled <- scale(as.matrix(clust_data[, feature_vars]))
 
@@ -43,45 +66,68 @@ p_elbow <- ggplot(elbow_df, aes(x = K, y = WCSS)) +
   scale_x_continuous(breaks = 1:6) +
   labs(
     title = "K-means Elbow Plot on Standardized Buying Features",
-    subtitle = "Clear bend at K = 3 separates three distinct customer profiles",
+    subtitle = "K = 3 chosen for interpretability; WCSS and silhouette diagnostics printed below",
     x = "Number of clusters (K)",
     y = "Total within-cluster sum of squares"
   ) +
   theme_minimal()
 print(p_elbow)
 
+# Compare mean silhouette widths for K = 2..5 alongside the chosen K = 3.
+# Reseed before each fit so every K uses the same reproducible starts and
+# K = 3 matches the km3 fit below.
+sil_compare <- data.frame(K = 2:5, MeanSilhouette = NA_real_)
+for (k in 2:5) {
+  set.seed(16487)
+  km_k <- kmeans(X_scaled, centers = k, nstart = 50)
+  sil_k <- silhouette(km_k$cluster, dist(X_scaled))
+  sil_compare$MeanSilhouette[sil_compare$K == k] <- round(mean(sil_k[, "sil_width"]), 3)
+}
+cat("Mean silhouette widths by K:\n")
+print(sil_compare, row.names = FALSE)
+
 # --- Process 3: What are the 3 K-means buying styles in real units? -----------
-# K = 3 is where the elbow flattens, and nstart = 50 avoids bad random starts
+# K = 3 chosen for interpretability (see WCSS and silhouette diagnostics);
+# nstart = 50 avoids bad random starts
 K <- 3
 set.seed(16487)
 km3 <- kmeans(X_scaled, centers = K, nstart = 50)
 clust_data$cluster <- km3$cluster
 
-sil_km3 <- silhouette(km3$cluster, dist(X_scaled))
-cat("Mean silhouette width (K = 3):", round(mean(sil_km3[, "sil_width"]), 3), "\n")
+if (K >= 2) {
+  sil_km3 <- silhouette(km3$cluster, dist(X_scaled))
+  cat("Mean silhouette width (K = 3):", round(mean(sil_km3[, "sil_width"]), 3), "\n")
+}
 
 profiles <- aggregate(clust_data[, feature_vars], by = list(cluster = clust_data$cluster), FUN = mean)
 profiles$n <- as.numeric(table(clust_data$cluster)[as.character(profiles$cluster)])
 print(round(profiles[, -1], 2))
 
-# Project to 2D with PCA purely so we can see the 3 clusters on a scatter plot
-pca_display <- prcomp(X_scaled, scale. = FALSE)
-pca_df <- data.frame(
-  PC1 = pca_display$x[, 1],
-  PC2 = pca_display$x[, 2],
-  Cluster = factor(clust_data$cluster, labels = c("1: High-ticket", "2: High-variety cheap", "3: Routine low-ticket"))
-)
+# Identify cluster profiles dynamically by centroid means so labels stay right if K-means renumbers clusters
+if (K != 3 || nrow(profiles) != 3) {
+  stop("03_clustering.R: expected 3 non-empty clusters for profile labeling, found ",
+       nrow(profiles), ".")
+}
+high_ticket_id <- profiles$cluster[which.max(profiles$avg_item_price)]
+rem_clusters <- profiles[profiles$cluster != high_ticket_id, ]
+high_var_id <- rem_clusters$cluster[which.max(rem_clusters$items_per_order)]
+routine_id <- setdiff(profiles$cluster, c(high_ticket_id, high_var_id))
+if (length(routine_id) != 1) {
+  stop("03_clustering.R: could not uniquely identify the remaining cluster (length ",
+       length(routine_id), ").")
+}
+cluster_order <- c(high_ticket_id, high_var_id, routine_id)
 
-p_pca <- ggplot(pca_df, aes(x = PC1, y = PC2, color = Cluster)) +
-  geom_point(alpha = 0.5, size = 1.6) +
-  scale_color_manual(values = c("#E45756", "#54A24B", "#4C78A8")) +
-  labs(
-    title = "K-means Clusters (K = 3) Projected onto PC1 and PC2",
-    x = "PC1",
-    y = "PC2"
-  ) +
-  theme_minimal()
-print(p_pca)
+# Compute annual spend and order share by cluster so commercial takeaways live in the code
+clust_data$total_spend <- clust_data$n_orders * clust_data$avg_spend_per_order
+rev_by_cl <- tapply(clust_data$total_spend, clust_data$cluster, sum)
+ord_by_cl <- tapply(clust_data$n_orders, clust_data$cluster, sum)
+non_high_ticket_ids <- as.character(c(high_var_id, routine_id))
+cat(sprintf("High-variety cheap + everyday clusters (IDs %s) share of clustered revenue: %.1f%% ($%.0f of $%.0f) | share of orders: %.1f%%\n",
+            paste(c(high_var_id, routine_id), collapse = " and "),
+            100 * sum(rev_by_cl[non_high_ticket_ids]) / sum(rev_by_cl),
+            sum(rev_by_cl[non_high_ticket_ids]), sum(rev_by_cl),
+            100 * sum(ord_by_cl[non_high_ticket_ids]) / sum(ord_by_cl)))
 
 # --- Process 4: Does underestimation concentrate in cheap/routine clusters? ---
 # 2,000 bootstrap resamples runs fast and gives stable 95% confidence intervals
@@ -89,7 +135,6 @@ bootstrap_share_ci <- function(x, B = 2000) {
   x <- x[!is.na(x)]
   n <- length(x)
   if (n == 0) return(c(Share = NA, Lower = NA, Upper = NA, N = 0))
-  set.seed(124)
   boot_vals <- numeric(B)
   for (b in 1:B) {
     boot_vals[b] <- mean(sample(x, size = n, replace = TRUE))
@@ -101,10 +146,12 @@ bootstrap_share_ci <- function(x, B = 2000) {
 sample_names <- c("Full", "Solo_account", "Solo_account_household")
 sample_masks <- list(
   Full = rep(TRUE, nrow(clust_data)),
-  Solo_account = clust_data$solo_account == 1,
-  Solo_account_household = clust_data$solo_account == 1 & clust_data$solo_household == 1
+  Solo_account = !is.na(clust_data$solo_account) & clust_data$solo_account == 1,
+  Solo_account_household = !is.na(clust_data$solo_account) & clust_data$solo_account == 1 &
+    !is.na(clust_data$solo_household) & clust_data$solo_household == 1
 )
 
+set.seed(124)
 shares <- data.frame()
 for (sname in sample_names) {
   sub <- clust_data[sample_masks[[sname]], ]
@@ -120,11 +167,16 @@ for (sname in sample_names) {
     ))
   }
 }
+# `N` is the count of defined outcomes in the cluster/sample (`underestimator` NA
+# excluded). The bootstrap CIs are within-cluster percentile intervals over those
+# defined outcomes only; they ignore cluster-assignment and factor-analysis
+# uncertainty, and small solo + household cells may be coarse.
 print(shares, row.names = FALSE)
 
 shares$ClusterLabel <- factor(
   shares$Cluster,
-  labels = c("Cluster 1\n(High-ticket)", "Cluster 2\n(High-variety cheap)", "Cluster 3\n(Routine low-ticket)")
+  levels = cluster_order,
+  labels = paste0("Cluster ", cluster_order, "\n", c("(High-ticket)", "(High-variety cheap)", "(Everyday / remaining)"))
 )
 shares$SampleLabel <- factor(
   shares$Sample,
@@ -132,13 +184,16 @@ shares$SampleLabel <- factor(
   labels = c("Full sample", "Solo account", "Solo account + household")
 )
 
+ht_pct <- round(100 * shares$UnderestimatorShare[shares$Sample == "Full" & shares$Cluster == high_ticket_id], 1)
+other_pct <- range(round(100 * shares$UnderestimatorShare[shares$Sample == "Full" & shares$Cluster != high_ticket_id], 1))
+
 p_shares <- ggplot(shares, aes(x = ClusterLabel, y = 100 * UnderestimatorShare, color = SampleLabel)) +
   geom_point(position = position_dodge(width = 0.4), size = 3) +
   geom_errorbar(aes(ymin = 100 * Lower, ymax = 100 * Upper),
                 position = position_dodge(width = 0.4), width = 0.2, linewidth = 0.8) +
   labs(
     title = "Underestimator Rate by Buying Style (with 95% Bootstrap CIs)",
-    subtitle = "High-ticket buyers rarely underestimate (~1.3%) vs. routine/cheap buyers (6%-9.4%)",
+    subtitle = paste0("High-ticket profile underestimation: ", ht_pct, "% vs. other profiles: ", other_pct[1], "%-", other_pct[2], "%"),
     x = NULL,
     y = "Underestimators (%)",
     color = "Sample"
@@ -151,6 +206,6 @@ write.csv(data.frame(customer_id = clust_data$customer_id, cluster = clust_data$
 write.csv(profiles, paste0("cluster_profiles_", year, ".csv"), row.names = FALSE)
 write.csv(shares, paste0("cluster_shares_", year, ".csv"), row.names = FALSE)
 
-# High-ticket buyers (Cluster 1) almost never underestimate (1.3%),
-# whereas cheap/routine buyers (Clusters 2-3) underestimate ~9% overall and
-# ~6%-8% even on solo accounts—so buying style matters on its own.
+# Cluster underestimator shares are descriptive (computed and printed above);
+# their bootstrap CIs ignore cluster-assignment/FA uncertainty and should not be
+# read as causal or mechanistic evidence.

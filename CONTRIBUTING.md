@@ -44,7 +44,10 @@ main        ← stable / deliverable, tagged at milestones
 
 ```r
 # from the repository root
-Rscript merge_datasets.R   # needs survey.csv and amazon-purchases.csv locally
+install.packages(c("ggplot2", "cluster", "data.table"))
+Rscript 01_build_dataset.R   # needs survey.csv and amazon-purchases.csv locally
 ```
 
-Data files and generated outputs are ignored by git; see `README.md` for provenance.
+Scripts assume the repository root as the working directory. Data files and
+generated outputs are ignored by git; see `README.md` for provenance and the
+full command list.

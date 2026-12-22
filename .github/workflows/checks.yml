@@ -4,30 +4,56 @@ on:
   pull_request:
     branches: [main, dev]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: No data files committed
+      - name: No generated data files committed
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -Ei '\.csv$' || true)
+          if [ -z "$BASE_REF" ]; then
+            echo "Could not determine the base branch"; exit 1
+          fi
+          git fetch --no-tags origin "$BASE_REF"
+          changed=$(mktemp)
+          if ! git diff --name-only "origin/$BASE_REF...HEAD" > "$changed"; then
+            echo "Could not diff against origin/$BASE_REF"; exit 1
+          fi
+          files=$(grep -Ei '\.(csv|tsv|rds|rdata|feather|parquet)$' "$changed" || true)
           if [ -n "$files" ]; then
-            echo "CSV files must not be committed:"; echo "$files"; exit 1
+            echo "Data/generated files must not be committed:"; echo "$files"; exit 1
           fi
 
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
 
+      - name: Install R packages
+        run: |
+          Rscript -e 'install.packages(c("ggplot2", "cluster", "data.table"), repos = "https://cloud.r-project.org")'
+
+      - name: R packages load
+        run: |
+          Rscript -e 'suppressPackageStartupMessages({library(ggplot2); library(cluster); library(data.table)})'
+
       - name: R scripts parse
         run: |
           status=0
-          for f in $(git ls-files '*.R'); do
+          while IFS= read -r f; do
             echo "Parsing $f"
             Rscript -e "parse(file='$f')" || status=1
-          done
+          done < <(git ls-files '*.R')
           exit $status

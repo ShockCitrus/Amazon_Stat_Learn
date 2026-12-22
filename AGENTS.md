@@ -15,7 +15,7 @@ check. Full proposal: `docs/proposal.pdf`.
 | K-means buying-style profiles | `03_clustering.R` | done |
 | Logistic regression for `underestimator` (baseline vs extended) | `04_classification.R` | done |
 | Spend-per-order regression (full sample and solo-account) | `05_regression.R` | done |
-| 2022 order-rate robustness check | `06_robustness.R` | done |
+| 2022 order-rate descriptive check | `06_robustness.R` | done |
 
 `README.md` has the data description and research question; `CONTRIBUTING.md`
 and `docs/team-workflow.md` have workflow details.
@@ -31,8 +31,11 @@ Rscript 03_clustering.R         # -> clusters_2021.csv, cluster_profiles_2021.cs
 Rscript 04_classification.R     # logistic results -> classification_results_2021.csv, classification_thresholds_2021.csv, logit_*_or_2021.csv
 Rscript 05_regression.R         # -> regression_coefs_2021.csv
 Rscript 01_build_dataset.R 2022 # robustness year -> amazon_2022.csv, customers_2022.csv
-Rscript 06_robustness.R         # 2022 order-rate check -> robustness_2022.csv
+Rscript 06_robustness.R         # 2022 descriptive check -> robustness_2022.csv, robustness_transitions_2022.csv
 ```
+
+Required packages: `ggplot2` (plots), `cluster` (silhouette, `03`) and
+`data.table` (`merge_datasets.R` join/write only; never `fread`).
 
 Input data and generated CSVs are local only and gitignored.
 

@@ -119,8 +119,9 @@ With GitHub Desktop: create branch → make changes → write a summary → **Co
 - **Issues** — the task list. Each stage of the analysis has one issue with
   acceptance criteria. Comment there to claim work or ask questions.
 - **Pull requests** — proposed changes under review.
-- **Actions** — automatic checks that run on every PR (no CSVs, R scripts
-  parse). A red check means something must be fixed before merging.
+- **Actions** — automatic checks that run on every PR (no generated data files,
+  required R packages load, R scripts parse). A red check means something must
+  be fixed before merging.
 - **Tags** — named milestones (`v0.1-merge`, `v0.2-setup`).
 
 ## 8. First week suggestion

@@ -3,9 +3,26 @@
 # or do demographics, life shocks, and buying style still matter?
 # ==============================================================================
 
-# Make sure 2021 customers and factor scores are already in memory from earlier steps
-if (!exists("features") || !exists("customers")) {
+library(ggplot2)
+
+if (!exists("year") || !is.numeric(year) || length(year) != 1 || is.na(year)) year <- 2021
+year <- as.integer(year)
+
+# Make sure customers and factor scores are valid for this year (non-NULL integer
+# year attributes and matching customer IDs); otherwise rebuild via 02_features.R.
+stage_objects_valid <- function() {
+  feat_ok <- exists("features") && is.data.frame(features) &&
+    is.integer(attr(features, "year")) && identical(attr(features, "year"), year)
+  cust_ok <- exists("customers") && is.data.frame(customers) &&
+    is.integer(attr(customers, "year")) && identical(attr(customers, "year"), year)
+  feat_ok && cust_ok && setequal(customers[["Survey ResponseID"]], features$customer_id)
+}
+if (!stage_objects_valid()) {
   source("02_features.R")
+}
+if (!stage_objects_valid()) {
+  stop("04_classification.R: features/customers are missing, invalid, or do not match year ",
+       year, " after sourcing 02_features.R.")
 }
 
 # --- Process 1: How do we build a leak-free classification sample? ------------------
@@ -21,7 +38,21 @@ model_vars <- c(
   "factor1", "factor2"
 )
 
+n_input <- nrow(class_data)
+missing_under <- is.na(class_data$underestimator)
+other_vars <- setdiff(model_vars, "underestimator")
+missing_controls <- !missing_under & !complete.cases(class_data[, other_vars, drop = FALSE])
+pct_input <- function(x) if (n_input == 0) 0 else round(100 * x / n_input, 1)
+cat("Complete-case filtering (year ", year, "): ", n_input, " customers before filtering\n", sep = "")
+cat("  Dropped - missing/undefined underestimator (includes '>10/month'): ",
+    sum(missing_under), " (", pct_input(sum(missing_under)), "%)\n", sep = "")
+cat("  Dropped - missing controls or factor scores: ",
+    sum(missing_controls), " (", pct_input(sum(missing_controls)), "%)\n", sep = "")
+
 dat <- class_data[complete.cases(class_data[, model_vars]), ]
+if (nrow(dat) == 0) {
+  stop("04_classification.R: no complete classification rows remain for year ", year, ".")
+}
 dat$Y <- factor(ifelse(dat$underestimator == 1, "Yes", "No"), levels = c("No", "Yes"))
 dat$howmany <- factor(dat[["Q-amazon-use-howmany"]])
 dat$hh_size <- factor(dat[["Q-amazon-use-hh-size"]])
@@ -34,7 +65,11 @@ dat$education <- factor(dat[["Q-demos-education"]])
 gender_raw <- dat[["Q-demos-gender"]]
 dat$gender <- factor(ifelse(gender_raw == "Prefer not to say", "Other", gender_raw))
 
-# 75/25 split so both train and test keep ~8.9% underestimators
+cat("Complete classification sample: n =", nrow(dat),
+    "| Yes =", sum(dat$Y == "Yes"), paste0("(", round(100 * mean(dat$Y == "Yes"), 1), "%)"),
+    "| No =", sum(dat$Y == "No"), paste0("(", round(100 * mean(dat$Y == "No"), 1), "%)\n"))
+
+# Stratified 75/25 split keeps roughly the same underestimator rate in train and test
 set.seed(16487)
 train_index <- c()
 for (cls in levels(dat$Y)) {
@@ -45,25 +80,32 @@ train_dat <- dat[train_index, ]
 test_dat <- dat[-train_index, ]
 train_dat$Y <- droplevels(train_dat$Y)
 test_dat$Y <- droplevels(test_dat$Y)
+cat("Train:", nrow(train_dat), "| Test:", nrow(test_dat), "| Test positives:", sum(test_dat$Y == "Yes"), "\n")
 
 # --- Process 2: Do Baseline vs. Extended Logistic models separate classes? ----
 classification_metrics <- function(actual, predicted) {
+  na_metrics <- c(Accuracy = NA_real_, Sensitivity = NA_real_, Specificity = NA_real_,
+                  Precision = NA_real_, F1 = NA_real_)
+  if (length(actual) == 0 || length(predicted) == 0) return(na_metrics)
   cm <- table(
     Actual = factor(actual, levels = c("No", "Yes")),
     Predicted = factor(predicted, levels = c("No", "Yes"))
   )
+  if (sum(cm) == 0) return(na_metrics)
   tn <- cm[1, 1]; fp <- cm[1, 2]; fn <- cm[2, 1]; tp <- cm[2, 2]
   acc <- (tp + tn) / sum(cm)
-  sens <- tp / (tp + fn)
-  spec <- tn / (tn + fp)
-  prec <- tp / (tp + fp)
-  f1 <- 2 * prec * sens / (prec + sens)
+  sens <- if ((tp + fn) == 0) NA_real_ else tp / (tp + fn)
+  spec <- if ((tn + fp) == 0) NA_real_ else tn / (tn + fp)
+  prec <- if ((tp + fp) == 0) NA_real_ else tp / (tp + fp)
+  f1 <- if (is.na(prec) || is.na(sens)) NA_real_ else if ((prec + sens) == 0) 0 else 2 * prec * sens / (prec + sens)
   c(Accuracy = acc, Sensitivity = sens, Specificity = spec, Precision = prec, F1 = f1)
 }
 
 compute_roc <- function(actual, prob) {
+  if (length(actual) == 0 || length(prob) == 0) return(NULL)
   actual_bin <- ifelse(actual == "Yes", 1, 0)
-  roc_t <- sort(unique(c(0, prob, 1)))
+  if (sum(actual_bin == 1) == 0 || sum(actual_bin == 0) == 0) return(NULL)
+  roc_t <- sort(unique(c(-Inf, prob, Inf)))
   fpr <- numeric(length(roc_t))
   tpr <- numeric(length(roc_t))
   for (i in seq_along(roc_t)) {
@@ -71,11 +113,12 @@ compute_roc <- function(actual, prob) {
     tpr[i] <- sum(pred_i == 1 & actual_bin == 1) / sum(actual_bin == 1)
     fpr[i] <- sum(pred_i == 1 & actual_bin == 0) / sum(actual_bin == 0)
   }
-  ord <- order(fpr)
+  ord <- order(fpr, tpr)
   data.frame(FPR = fpr[ord], TPR = tpr[ord])
 }
 
 compute_auc <- function(roc_df) {
+  if (is.null(roc_df) || !is.data.frame(roc_df) || nrow(roc_df) < 2) return(NA_real_)
   auc <- 0
   for (i in 1:(nrow(roc_df) - 1)) {
     auc <- auc + (roc_df$FPR[i + 1] - roc_df$FPR[i]) * (roc_df$TPR[i] + roc_df$TPR[i + 1]) / 2
@@ -102,8 +145,30 @@ solo_formula <- Y ~ hh_size + age + income + education + gender +
   current_alcohol + factor1 + factor2
 solo_train <- train_dat[train_dat$howmany == "1 (just me!)", ]
 solo_test <- test_dat[test_dat$howmany == "1 (just me!)", ]
-logit_ext_solo <- glm(solo_formula, data = solo_train, family = binomial)
-solo_prob <- predict(logit_ext_solo, newdata = solo_test, type = "response")
+solo_auc <- NA_real_
+solo_prob <- NULL
+logit_ext_solo <- NULL
+solo_train_ok <- nrow(solo_train) > 0 &&
+  any(solo_train$Y == "Yes") && any(solo_train$Y == "No")
+solo_test_ok <- nrow(solo_test) > 0 &&
+  any(solo_test$Y == "Yes") && any(solo_test$Y == "No")
+if (!solo_train_ok || !solo_test_ok) {
+  cat("Solo-account extended model skipped: solo_train rows =", nrow(solo_train),
+      "| both classes in solo_train =", solo_train_ok,
+      "| solo_test rows =", nrow(solo_test),
+      "| both classes in solo_test =", solo_test_ok, "\n")
+} else {
+  logit_ext_solo <- tryCatch(
+    glm(solo_formula, data = solo_train, family = binomial),
+    error = function(e) {
+      cat("Solo-account extended model failed:", conditionMessage(e), "\n")
+      NULL
+    }
+  )
+  if (!is.null(logit_ext_solo)) {
+    solo_prob <- predict(logit_ext_solo, newdata = solo_test, type = "response")
+  }
+}
 
 method_names <- c("Logistic baseline", "Logistic extended")
 pred_list <- list(pred_base, pred_ext)
@@ -122,8 +187,11 @@ for (i in seq_along(method_names)) {
 }
 print(results, row.names = FALSE)
 
-# --- Process 3: What probability cutoff works when positives are only 8.9%? ---
-# Default 0.5 almost never flags positives under 8.9% prevalence, so we test lower cutoffs
+# --- Process 3: How do thresholds behave when positives are a minority? --------
+# Exploratory/descriptive table only: evaluated on the single 75/25 test split and
+# NOT used to select an operating cutoff. No cross-validation or validation split
+# is performed. Default 0.5 often flags very few positives when positives are a
+# minority; its accuracy is largely the majority-class ("No") rate.
 thresholds <- c(0.1, 0.2, 0.3, 0.5)
 threshold_results <- data.frame()
 for (i in seq_along(method_names)) {
@@ -138,64 +206,76 @@ for (i in seq_along(method_names)) {
     ))
   }
 }
+cat("Note: threshold table is descriptive on the single test split only and is NOT used to select a cutoff. With class imbalance, 0.5 accuracy is dominated by the majority class.\n")
 print(threshold_results[threshold_results$Method == "Logistic extended", ], row.names = FALSE)
 
-roc_base <- compute_roc(test_dat$Y, prob_base)
-roc_ext <- compute_roc(test_dat$Y, prob_ext)
-roc_plot_df <- rbind(
-  data.frame(FPR = roc_base$FPR, TPR = roc_base$TPR, Model = paste0("Baseline (AUC = ", results$AUC[1], ")")),
-  data.frame(FPR = roc_ext$FPR, TPR = roc_ext$TPR, Model = paste0("Extended (AUC = ", results$AUC[2], ")"))
-)
-
-p_roc <- ggplot(roc_plot_df, aes(x = FPR, y = TPR, color = Model)) +
-  geom_line(linewidth = 1) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey50") +
-  scale_color_manual(values = c("#4C78A8", "#E45756")) +
-  labs(
-    title = "ROC Curves for Predicting Amazon Underestimators",
-    subtitle = "Adding shocks and buying factors keeps ranking virtually unchanged",
-    x = "False-positive rate (1 - Specificity)",
-    y = "True-positive rate (Sensitivity)"
-  ) +
-  theme_minimal()
-print(p_roc)
+if (!is.null(solo_prob) && nrow(solo_test) > 0) {
+  solo_auc <- compute_auc(compute_roc(solo_test$Y, solo_prob))
+}
 
 # --- Process 4: Which specific predictors drive the odds of underestimating? --
-ci_ext <- exp(confint(logit_ext))
+coef_ext <- coef(logit_ext)
+na_ci <- matrix(NA_real_, nrow = length(coef_ext), ncol = 2,
+                dimnames = list(names(coef_ext), c("2.5 %", "97.5 %")))
+ci_ext <- tryCatch(
+  as.matrix(exp(confint(logit_ext))),
+  error = function(e) {
+    cat("Note: could not compute confint(logit_ext) (", conditionMessage(e),
+        "); confidence limits set to NA.\n", sep = "")
+    na_ci
+  }
+)
+if (nrow(ci_ext) != length(coef_ext) || ncol(ci_ext) < 2) {
+  ci_ext <- na_ci
+}
 or_table <- data.frame(
-  term = names(coef(logit_ext)),
-  odds_ratio = exp(coef(logit_ext)),
-  ci_low = ci_ext[, 1],
-  ci_high = ci_ext[, 2],
+  term = names(coef_ext),
+  odds_ratio = exp(coef_ext),
+  ci_low = as.numeric(ci_ext[, 1]),
+  ci_high = as.numeric(ci_ext[, 2]),
   row.names = NULL
 )
 
-# Pick the main structural, shock, and style terms so the forest plot stays readable
+# Pick the main structural, shock, and style terms so the forest plot stays readable.
+# Factor signs/order are arbitrary and depend on factor-analysis loadings, so plot
+# labels use neutral dimension names rather than asserting directions.
 key_terms <- c("howmany2", "howmany3", "howmany4+", "age35 - 44 years", "age65 and older",
                "negative_shock", "logistical_shock", "current_alcohol", "factor1", "factor2")
-or_plot_df <- or_table[or_table$term %in% key_terms, ]
-or_plot_df$Label <- factor(or_plot_df$term, levels = rev(key_terms), labels = rev(c(
+key_labels <- c(
   "Shared account: 2 users", "Shared account: 3 users", "Shared account: 4+ users",
   "Age: 35-44 vs 18-24", "Age: 65+ vs 18-24",
   "Negative shock", "Logistical shock", "Regular alcohol",
-  "Factor 1 (High item price)", "Factor 2 (Basket variety)"
-)))
+  "Factor 1 (price dimension)", "Factor 2 (basket-size/variety dimension)"
+)
+keep_idx <- key_terms %in% or_table$term
+present_terms <- key_terms[keep_idx]
+present_labels <- key_labels[keep_idx]
 
-p_or <- ggplot(or_plot_df, aes(x = Label, y = odds_ratio)) +
-  geom_hline(yintercept = 1, linetype = "dashed", color = "grey50") +
-  geom_errorbar(aes(ymin = ci_low, ymax = ci_high), width = 0.2, color = "#4C78A8", linewidth = 0.8) +
-  geom_point(size = 3, color = "#4C78A8") +
-  coord_flip() +
-  labs(
-    title = "Key Odds Ratios in Extended Logistic Regression (95% CI)",
-    subtitle = "Account sharing & age raise odds (>1); higher item price lowers odds (<1)",
-    x = NULL,
-    y = "Odds ratio (exp(beta))"
-  ) +
-  theme_minimal()
-print(p_or)
+if (length(present_terms) == 0) {
+  cat("No key terms found in the extended model; skipping odds-ratio plot and table.\n")
+} else {
+  or_plot_df <- or_table[or_table$term %in% present_terms, ]
+  or_plot_df$Label <- factor(or_plot_df$term, levels = rev(present_terms), labels = rev(present_labels))
 
-cat("Solo-account Extended AUC:", round(compute_auc(compute_roc(solo_test$Y, solo_prob)), 3), "\n")
+  p_or <- ggplot(or_plot_df, aes(x = Label, y = odds_ratio)) +
+    geom_hline(yintercept = 1, linetype = "dashed", color = "grey50") +
+    geom_errorbar(aes(ymin = ci_low, ymax = ci_high), width = 0.2, color = "#4C78A8", linewidth = 0.8) +
+    geom_point(size = 3, color = "#4C78A8") +
+    coord_flip() +
+    labs(
+      title = "Key Odds Ratios in Extended Logistic Regression (95% CI)",
+      subtitle = "Observational odds ratios from the extended logistic model (associations, not causal effects)",
+      x = NULL,
+      y = "Odds ratio (exp(beta))"
+    ) +
+    theme_minimal()
+  print(p_or)
+
+  key_or_print <- or_plot_df[, c("Label", "odds_ratio", "ci_low", "ci_high")]
+  key_or_print[, 2:4] <- round(key_or_print[, 2:4], 3)
+  print(key_or_print, row.names = FALSE)
+}
+cat("Solo-account Extended AUC:", round(solo_auc, 3), "\n")
 
 write.csv(results, paste0("classification_results_", year, ".csv"), row.names = FALSE)
 write.csv(threshold_results, paste0("classification_thresholds_", year, ".csv"), row.names = FALSE)
@@ -203,5 +283,6 @@ write.csv(data.frame(term = names(coef(logit_base)), odds_ratio = exp(coef(logit
           paste0("logit_baseline_or_", year, ".csv"), row.names = FALSE)
 write.csv(or_table, paste0("logit_extended_or_", year, ".csv"), row.names = FALSE)
 
-# Account sharing (OR 2.59-3.20) and older age are the main drivers,
-# higher-priced shopping (`factor1` OR = 0.674) lowers risk, and life shocks do nothing.
+# Estimates are computed and printed above and are observational associations,
+# not causal effects. Solo-account discrimination (AUC printed above) is modest;
+# see the threshold table for its class-imbalance caveats.

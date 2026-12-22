@@ -126,3 +126,44 @@ ruleset for emergencies or to merge their own PRs.
 to `main`, bypassing `dev`, PR review and CI; the team agreed that `main` and
 `dev` must only move through reviewed PRs, and as a public repo GitHub
 rulesets are free.
+
+## D013 — Reconcile `feature/metaluni-scripts` with `dev` and fix pipeline issues
+
+The branch was merged with `dev` so it keeps dev's docs, decision log, code
+ownership and agent memory while keeping the branch's six `01`–`06` pipeline
+scripts as the authoritative analysis implementation (superseding D011's
+`update_plot+reduction` copies on this branch). Scope and definitional fixes:
+
+- `01_build_dataset.R` accepts an optional year CLI argument
+  (`Rscript 01_build_dataset.R 2022`); the older D006 path arguments are not
+  implemented. Later stages default to `year <- 2021` and source earlier
+  scripts, using explicit integer year attributes to guard against stale
+  objects. `01` keeps only the five purchase columns used downstream and does
+  not attach survey answers to every item row.
+- The analysis population is customers with purchases in the analysis year
+  (165 survey respondents have no 2021 purchases). Duplicate survey IDs are
+  warned and first-row retained; unmatched purchase IDs are warned.
+- Survey blanks in multi-select `Q-life-changes` are treated as "none of the
+  listed changes" (local data: 3,384 of 5,027 blank); true `NA` stays `NA`.
+  `"Prefer not to say"` for substance use is coded `NA`, not 0.
+- Single-item customers have undefined `sd_item_price` and are excluded from
+  complete-case FA/downstream models (counts are printed). Blank/missing
+  `Category` means unknown variety (`NA`), not zero categories. Features are
+  item-row based while `order_spend = price * quantity`; `mean_item_price` is
+  the average unit price per item row. `orders_per_month` uses the 12-month
+  denominator; the underestimator boundary is strict `>` (`5.0` is not an
+  underestimator) and `>10 times per month` remains `NA`/excluded by design.
+- K = 3 in `03` is an interpretability choice; WCSS and mean silhouettes for
+  K = 2..5 are printed. The threshold table in `04` is descriptive on the
+  single test split and is not used to select a cutoff.
+- Decision trees/random forests in `04`, the proposal's overspending outcome,
+  and the solo-account + solo-household regression model in `05` are
+  intentionally out of scope.
+- `06_robustness.R` is a descriptive 2022 order-rate/prevalence check using the
+  same fixed 2021 self-report (the survey has no timestamp; `04`/`05` are not
+  refitted for 2022). It writes `robustness_transitions_2022.csv` alongside
+  `robustness_2022.csv`.
+
+Also corrects D004's statement about `01` using `data.table`: `01` uses base R
+only, and `data.table` is only used by `merge_datasets.R` for joining/writing
+(never `fread`).
