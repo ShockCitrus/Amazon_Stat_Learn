@@ -167,3 +167,7 @@ scripts as the authoritative analysis implementation (superseding D011's
 Also corrects D004's statement about `01` using `data.table`: `01` uses base R
 only, and `data.table` is only used by `merge_datasets.R` for joining/writing
 (never `fread`).
+
+Detailed decisions and reasons for the substantive data/analysis questions
+(missingness, blanks, “Prefer not to say”, units, boundaries, modelling scope)
+are recorded in `docs/resolved-open-questions.md`.
