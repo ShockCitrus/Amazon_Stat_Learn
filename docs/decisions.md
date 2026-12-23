@@ -168,3 +168,18 @@ do not read them. The explicit `merge` subcommand still writes
 *Why:* the submitted single-file script should not leave 16 generated CSVs
 (including two large filtered item-level files) in the teacher's working
 directory when they are not required for the analysis.
+
+## D016 — Full-history merge is discoverable from RStudio
+
+`amazon_analysis.R` exposes the full-history item-level merge through a
+top-level `RUN_FULL_MERGE_ONLY` switch (default `FALSE`). Setting it to `TRUE`
+and clicking Source / Run All in RStudio builds `amazon_merged.csv` (all years,
+equivalent to `merge_datasets.R`) and stops without running the analysis. The
+terminal equivalent remains `Rscript amazon_analysis.R merge`. Normal
+Source / Run All keeps running only the analysis and does not write
+`amazon_merged.csv`; in an interactive session the script also prints a short
+reminder about the merge switch and terminal command.
+
+*Why:* the tutor receives only the single R script and the report; the merge
+code was already in the script but was reachable only through `commandArgs()`,
+which is easy to miss when opening and running the file in RStudio.
