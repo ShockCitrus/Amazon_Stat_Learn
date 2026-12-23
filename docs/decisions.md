@@ -183,3 +183,17 @@ reminder about the merge switch and terminal command.
 *Why:* the tutor receives only the single R script and the report; the merge
 code was already in the script but was reachable only through `commandArgs()`,
 which is easy to miss when opening and running the file in RStudio.
+
+## D017 — Document inputs, outputs and optional full merge in script and report
+
+The header of `amazon_analysis.R` and the final report now state explicitly that
+only `amazon-purchases.csv` and `survey.csv` are required inputs, that
+`amazon_merged.csv` is not an input and is not needed for the analysis, and
+that the full-history merge is an optional separate output produced only via
+`RUN_FULL_MERGE_ONLY <- TRUE` or `Rscript amazon_analysis.R merge`. `SAVE_CSVS`
+is documented as controlling only the intermediate analysis CSVs and never
+creating `amazon_merged.csv`.
+
+*Why:* the tutor runs the single script from RStudio; the optional full merge
+must not look like a prerequisite, and the normal run must be understandable
+with only the two original CSV files.
