@@ -11,25 +11,45 @@
 #   Stage 5: spend-per-order OLS regressions (full sample and solo account)
 #   Stage 6: descriptive 2021 vs 2022 order-rate/prevalence check
 #
-# It also contains an optional full-history merge helper equivalent to
-# merge_datasets.R (only used when called with the "merge" subcommand).
+# ------------------------------------------------------------------------------
+# TWO WAYS TO RUN THIS SCRIPT (RStudio or terminal)
+# ------------------------------------------------------------------------------
+# 1. MAIN ANALYSIS (2021 pipeline + descriptive 2022 check)
+#    - RStudio: keep RUN_FULL_MERGE_ONLY <- FALSE below and click Source /
+#      Run All.
+#    - Terminal: Rscript amazon_analysis.R
 #
-# Usage (run from the repository root containing survey.csv and
-# amazon-purchases.csv):
-#   Rscript amazon_analysis.R                 # full 2021 pipeline + 2022 check
+# 2. FULL-HISTORY ITEM-LEVEL MERGE -> amazon_merged.csv
+#    (all purchase years, equivalent to merge_datasets.R; needs data.table)
+#    - RStudio: change RUN_FULL_MERGE_ONLY to TRUE on the line below, then
+#      click Source / Run All. This runs ONLY the merge and stops.
+#    - Terminal: Rscript amazon_analysis.R merge
+#      Optional arguments: [purchases.csv] [survey.csv] [output.csv]
+#    Set RUN_FULL_MERGE_ONLY back to FALSE to run the main analysis again.
+#
+# Both modes expect amazon-purchases.csv and survey.csv in the working
+# directory (the repository root).
+#
+# Other usage:
 #   Rscript amazon_analysis.R 2022            # stages 1-5 for 2022 (skips stage 6)
-#   Rscript amazon_analysis.R merge [purchases.csv] [survey.csv] [output.csv]
 #
 # CSV outputs are skipped by default so a run leaves the working directory
 # clean. Set SAVE_CSVS <- TRUE before sourcing the script, or edit the default
 # below to TRUE, to write the generated CSVs (needed by report/make_figures.R).
 #
 # Required packages for the analysis: ggplot2, cluster.
-# Optional package for the merge subcommand: data.table.
+# Optional package for the merge: data.table.
 # ==============================================================================
 
+# RStudio switch: set to TRUE and click Source / Run All to build
+# amazon_merged.csv only (full-history item-level merge). Keep FALSE for the
+# main analysis. Terminal equivalent: Rscript amazon_analysis.R merge
+RUN_FULL_MERGE_ONLY <- FALSE
+
 # ------------------------------------------------------------------------------
-# Optional full-history merge helper (equivalent to merge_datasets.R)
+# Full-history merge helper (equivalent to merge_datasets.R)
+# Run via RUN_FULL_MERGE_ONLY <- TRUE in RStudio, or
+# Rscript amazon_analysis.R merge [purchases.csv] [survey.csv] [output.csv]
 # ------------------------------------------------------------------------------
 merge_full_history <- function(purchases_path = "amazon-purchases.csv",
                                survey_path = "survey.csv",
@@ -1450,4 +1470,17 @@ main <- function() {
   ))
 }
 
-main()
+# Entry point: RStudio users set RUN_FULL_MERGE_ONLY <- TRUE at the top of this
+# file to run only the full-history merge; otherwise main() runs the analysis
+# (or the terminal `merge` subcommand).
+if (isTRUE(RUN_FULL_MERGE_ONLY)) {
+  merge_full_history()
+} else {
+  if (interactive()) {
+    message("Note: Source / Run All runs the main analysis only. ",
+            "For the full-history merge (amazon_merged.csv), set ",
+            "RUN_FULL_MERGE_ONLY <- TRUE at the top and Source again, ",
+            "or run `Rscript amazon_analysis.R merge` in a terminal.")
+  }
+  main()
+}
