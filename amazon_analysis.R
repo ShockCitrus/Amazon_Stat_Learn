@@ -20,6 +20,10 @@
 #   Rscript amazon_analysis.R 2022            # stages 1-5 for 2022 (skips stage 6)
 #   Rscript amazon_analysis.R merge [purchases.csv] [survey.csv] [output.csv]
 #
+# CSV outputs are skipped by default so a run leaves the working directory
+# clean. Set SAVE_CSVS <- TRUE before sourcing the script, or edit the default
+# below to TRUE, to write the generated CSVs (needed by report/make_figures.R).
+#
 # Required packages for the analysis: ggplot2, cluster.
 # Optional package for the merge subcommand: data.table.
 # ==============================================================================
@@ -88,6 +92,20 @@ merge_full_history <- function(purchases_path = "amazon-purchases.csv",
 # ------------------------------------------------------------------------------
 # Shared helpers
 # ------------------------------------------------------------------------------
+# Set to TRUE before sourcing the script (or edit the default here) to write the
+# generated CSV outputs. The stages pass results in memory; CSVs are only needed
+# for report/make_figures.R and manual inspection.
+if (!exists("SAVE_CSVS", inherits = FALSE)) {
+  SAVE_CSVS <- FALSE
+}
+
+write_output_csv <- function(x, file, row.names = TRUE) {
+  if (isTRUE(SAVE_CSVS)) {
+    write.csv(x, file, row.names = row.names)
+  }
+  invisible(NULL)
+}
+
 is_valid_year <- function(x) {
   is.numeric(x) && length(x) == 1 && !is.na(x) && is.finite(x) && x == floor(x)
 }
@@ -291,8 +309,8 @@ stage_build_dataset <- function(year, raw) {
 
   attr(merged, "year") <- year
   attr(customers, "year") <- year
-  write.csv(merged, paste0("amazon_", year, ".csv"), row.names = FALSE)
-  write.csv(customers, paste0("customers_", year, ".csv"), row.names = FALSE)
+  write_output_csv(merged, paste0("amazon_", year, ".csv"), row.names = FALSE)
+  write_output_csv(customers, paste0("customers_", year, ".csv"), row.names = FALSE)
 
   cat("Year:", year, "| Customers:", nrow(customers), "| Orders:", sum(customers$n_orders), "\n")
   cat("Survey respondents with no purchases in", year, ":",
@@ -386,7 +404,7 @@ stage_features <- function(year, merged, customers) {
   # NA_real_ (unknown variety, not zero).
   orders$n_categories[!ok %in% orders_with_cat] <- NA_real_
   orders <- orders[order(orders$customer_id, orders$order_date), ]
-  write.csv(orders, paste0("orders_", year, ".csv"), row.names = FALSE)
+  write_output_csv(orders, paste0("orders_", year, ".csv"), row.names = FALSE)
 
   order_features <- data.frame(
     customer_id = sort(unique(orders$customer_id)),
@@ -464,7 +482,7 @@ stage_features <- function(year, merged, customers) {
   features <- merge(order_features, scores, by = "customer_id",
                     all.x = TRUE, sort = FALSE)
   attr(features, "year") <- year
-  write.csv(features, paste0("features_", year, ".csv"), row.names = FALSE)
+  write_output_csv(features, paste0("features_", year, ".csv"), row.names = FALSE)
 
   list(orders = orders, features = features, fa2 = fa2,
        order_features = order_features, features_complete = features_complete)
@@ -661,10 +679,10 @@ stage_clustering <- function(year, customers, features) {
     theme_minimal()
   print(p_shares)
 
-  write.csv(data.frame(customer_id = clust_data$customer_id, cluster = clust_data$cluster),
-            paste0("clusters_", year, ".csv"), row.names = FALSE)
-  write.csv(profiles, paste0("cluster_profiles_", year, ".csv"), row.names = FALSE)
-  write.csv(shares, paste0("cluster_shares_", year, ".csv"), row.names = FALSE)
+  write_output_csv(data.frame(customer_id = clust_data$customer_id, cluster = clust_data$cluster),
+                   paste0("clusters_", year, ".csv"), row.names = FALSE)
+  write_output_csv(profiles, paste0("cluster_profiles_", year, ".csv"), row.names = FALSE)
+  write_output_csv(shares, paste0("cluster_shares_", year, ".csv"), row.names = FALSE)
 
   list(clust_data = clust_data, profiles = profiles, shares = shares,
        cluster_order = cluster_order, wcss = wcss, sil_compare = sil_compare)
@@ -939,11 +957,11 @@ stage_classification <- function(year, customers, features) {
   }
   cat("Solo-account Extended AUC:", round(solo_auc, 3), "\n")
 
-  write.csv(results, paste0("classification_results_", year, ".csv"), row.names = FALSE)
-  write.csv(threshold_results, paste0("classification_thresholds_", year, ".csv"), row.names = FALSE)
-  write.csv(data.frame(term = names(coef(logit_base)), odds_ratio = exp(coef(logit_base))),
-            paste0("logit_baseline_or_", year, ".csv"), row.names = FALSE)
-  write.csv(or_table, paste0("logit_extended_or_", year, ".csv"), row.names = FALSE)
+  write_output_csv(results, paste0("classification_results_", year, ".csv"), row.names = FALSE)
+  write_output_csv(threshold_results, paste0("classification_thresholds_", year, ".csv"), row.names = FALSE)
+  write_output_csv(data.frame(term = names(coef(logit_base)), odds_ratio = exp(coef(logit_base))),
+                   paste0("logit_baseline_or_", year, ".csv"), row.names = FALSE)
+  write_output_csv(or_table, paste0("logit_extended_or_", year, ".csv"), row.names = FALSE)
 
   list(dat = dat, train_dat = train_dat, test_dat = test_dat,
        logit_base = logit_base, logit_ext = logit_ext,
@@ -1169,7 +1187,7 @@ stage_regression <- function(year, customers, features) {
     message("Spend-per-order plot skipped: no group means available.")
   }
 
-  write.csv(coef_summary, paste0("regression_coefs_", year, ".csv"), row.names = FALSE)
+  write_output_csv(coef_summary, paste0("regression_coefs_", year, ".csv"), row.names = FALSE)
 
   list(fit_full = fit_full, fit_solo = fit_solo, coef_summary = coef_summary,
        spend_df = spend_df, dat = dat, solo_dat = solo_dat)
@@ -1343,7 +1361,7 @@ stage_robustness <- function(d2021, raw) {
     cat("Defined in both years: 0 | same-status percentage and kappa skipped (no customers defined in both years)\n")
   }
 
-  write.csv(robust_table, "robustness_2022.csv", row.names = FALSE)
+  write_output_csv(robust_table, "robustness_2022.csv", row.names = FALSE)
 
   if (nrow(both_years) == 0) {
     trans_df <- data.frame(Year2021 = character(0), Year2022 = character(0),
@@ -1356,7 +1374,7 @@ stage_robustness <- function(d2021, raw) {
     trans_df$Year2022 <- ifelse(is.na(trans_df$Year2022), "Undefined (NA)",
                                 as.character(trans_df$Year2022))
   }
-  write.csv(trans_df, "robustness_transitions_2022.csv", row.names = FALSE)
+  write_output_csv(trans_df, "robustness_transitions_2022.csv", row.names = FALSE)
 
   list(robust_table = robust_table, both_years = both_years,
        trans_tab = trans_tab, trans_df = trans_df)

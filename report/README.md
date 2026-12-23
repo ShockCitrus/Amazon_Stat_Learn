@@ -8,8 +8,9 @@
 ## Regenerate everything
 
 ```bash
-# 1. Run the single-file pipeline (2021 + descriptive 2022 check)
-Rscript amazon_analysis.R          # writes customers_2021.csv, features_2021.csv, ...
+# 1. Run the single-file pipeline with CSV saving enabled
+#    (2021 + descriptive 2022 check; writes customers_2021.csv, features_2021.csv, ...)
+Rscript -e 'SAVE_CSVS <- TRUE; source("amazon_analysis.R")'
 
 # 2. Rebuild the figures from those outputs
 Rscript report/make_figures.R      # writes report/figures/*.png

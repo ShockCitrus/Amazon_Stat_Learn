@@ -154,3 +154,17 @@ models with the same seeds as stages `02`/`04`. Authors are listed as "Diego
 Madroñal, Daniel Pérez and Zhe Chen"; the final note on regenerating figures was
 removed because the submission includes only the long R script and the report
 PDF.
+
+## D015 — CSV outputs are optional and disabled by default
+
+`amazon_analysis.R` keeps stage results in memory and writes no CSVs by default,
+so a normal run leaves the working directory clean. CSV writing is gated by the
+script-level flag `SAVE_CSVS` (`FALSE` by default); set it to `TRUE` before
+sourcing or edit the default to write the generated CSVs. The CSVs are only
+needed by `report/make_figures.R` and for manual inspection; the analysis stages
+do not read them. The explicit `merge` subcommand still writes
+`amazon_merged.csv` because producing that file is its purpose.
+
+*Why:* the submitted single-file script should not leave 16 generated CSVs
+(including two large filtered item-level files) in the teacher's working
+directory when they are not required for the analysis.
