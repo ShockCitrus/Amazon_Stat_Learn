@@ -504,6 +504,29 @@ stage_features <- function(year, merged, customers) {
   var2 <- colSums(fa2$loadings^2) / ncol(X)
   cat("Variance explained (Factor 1, Factor 2, Total):", round(c(var2, sum(var2)), 3), "\n")
 
+  load_mat <- unclass(fa2$loadings)
+  load_df <- data.frame(
+    Feature = rep(rownames(load_mat), times = 2),
+    Factor = rep(c(
+      sprintf("Factor 1: Price & Spend Level (%.1f%%)", 100 * var2[1]),
+      sprintf("Factor 2: Basket Size & Variety (%.1f%%)", 100 * var2[2])
+    ), each = nrow(load_mat)),
+    Loading = c(load_mat[, 1], load_mat[, 2])
+  )
+  load_df$Feature <- factor(load_df$Feature, levels = rev(feature_vars))
+  p_fa <- ggplot(load_df, aes(x = Loading, y = Feature, fill = Loading >= 0)) +
+    geom_col(width = 0.65) +
+    geom_vline(xintercept = 0, color = "grey40", linewidth = 0.3) +
+    facet_wrap(~ Factor, nrow = 1) +
+    scale_fill_manual(values = c(`TRUE` = "#4C78A8", `FALSE` = "#E45756"), guide = "none") +
+    labs(
+      title = "Varimax Factor Loadings of Shopping-Style Features",
+      x = "Factor loading",
+      y = NULL
+    ) +
+    theme_minimal()
+  print(p_fa)
+
   scores <- as.data.frame(fa2$scores)
   names(scores) <- c("factor1", "factor2")
   scores$customer_id <- features_complete$customer_id
@@ -619,6 +642,33 @@ stage_clustering <- function(year, customers, features) {
          length(routine_id), ").")
   }
   cluster_order <- c(high_ticket_id, high_var_id, routine_id)
+
+  profile_map <- setNames(
+    c(paste0("High-ticket (cluster ", high_ticket_id, ")"),
+      paste0("High-variety cheap (cluster ", high_var_id, ")"),
+      paste0("Routine low-ticket (cluster ", routine_id, ")")),
+    as.character(c(high_ticket_id, high_var_id, routine_id))
+  )
+  pca <- prcomp(X_scaled, center = FALSE, scale. = FALSE)
+  pca_df <- data.frame(
+    PC1 = pca$x[, 1], PC2 = pca$x[, 2],
+    Cluster = as.character(clust_data$cluster)
+  )
+  pca_df$Profile <- factor(profile_map[pca_df$Cluster],
+                           levels = profile_map[as.character(cluster_order)])
+  p_pca <- ggplot(pca_df, aes(x = PC1, y = PC2, color = Profile)) +
+    geom_point(alpha = 0.35, size = 0.5) +
+    scale_color_manual(values = setNames(c("#E45756", "#54A24B", "#4C78A8"),
+                                         levels(pca_df$Profile))) +
+    labs(
+      title = "K-means Clusters (K = 3) Projected onto PC1 and PC2",
+      subtitle = "PCA projection of the six standardized features (visualization only)",
+      x = "PC1", y = "PC2", color = NULL
+    ) +
+    theme_minimal() +
+    guides(color = guide_legend(override.aes = list(alpha = 1, size = 3))) +
+    theme(legend.position = "bottom")
+  print(p_pca)
 
   # Compute annual spend and order share by cluster so commercial takeaways live
   # in the code.
@@ -895,6 +945,32 @@ stage_classification <- function(year, customers, features) {
     ))
   }
   print(results, row.names = FALSE)
+
+  roc_base <- compute_roc(test_dat$Y, prob_base)
+  roc_ext <- compute_roc(test_dat$Y, prob_ext)
+  auc_base <- compute_auc(roc_base)
+  auc_ext <- compute_auc(roc_ext)
+  roc_plot_df <- rbind(
+    data.frame(roc_base, Model = sprintf("Baseline logistic (AUC = %.3f)", auc_base)),
+    data.frame(roc_ext, Model = sprintf("Extended logistic (AUC = %.3f)", auc_ext))
+  )
+  p_roc <- ggplot(roc_plot_df, aes(x = FPR, y = TPR, color = Model)) +
+    geom_abline(slope = 1, intercept = 0, linetype = "dotted", color = "grey50") +
+    geom_line(linewidth = 0.9) +
+    coord_equal() +
+    scale_color_manual(values = c("#4C78A8", "#E45756")) +
+    labs(
+      title = "ROC Curves for Predicting Amazon Underestimators",
+      subtitle = paste0("Single stratified 75/25 test split (n = ",
+                        format(nrow(test_dat), big.mark = ","), "; ",
+                        sum(test_dat$Y == "Yes"), " positives)"),
+      x = "False-positive rate (1 - Specificity)",
+      y = "True-positive rate (Sensitivity)",
+      color = NULL
+    ) +
+    theme_minimal() +
+    theme(legend.position = "bottom")
+  print(p_roc)
 
   # Exploratory/descriptive table only: evaluated on the single 75/25 test split
   # and NOT used to select an operating cutoff. No cross-validation or validation
