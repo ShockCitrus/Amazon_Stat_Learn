@@ -52,7 +52,10 @@
 # RStudio switch: set to TRUE and click Source / Run All to build
 # amazon_merged.csv only (full-history item-level merge). Keep FALSE for the
 # main analysis. Terminal equivalent: Rscript amazon_analysis.R merge
-RUN_FULL_MERGE_ONLY <- FALSE
+# (Can also be set before source(): RUN_FULL_MERGE_ONLY <- TRUE; source(...).)
+if (!exists("RUN_FULL_MERGE_ONLY", inherits = FALSE)) {
+  RUN_FULL_MERGE_ONLY <- FALSE
+}
 
 # ------------------------------------------------------------------------------
 # Full-history merge helper (equivalent to merge_datasets.R)
@@ -139,6 +142,23 @@ is_valid_year <- function(x) {
   is.numeric(x) && length(x) == 1 && !is.na(x) && is.finite(x) && x == floor(x)
 }
 
+normalise_year <- function(year) {
+  year_num <- suppressWarnings(as.numeric(year))
+  if (!is_valid_year(year_num)) {
+    stop("Invalid year '", paste(year, collapse = ", "),
+         "': expected a single whole integer year (e.g. 2021 or 2022)")
+  }
+  as.integer(year_num)
+}
+
+year_attr_matches <- function(x, year) {
+  if (!is.data.frame(x)) return(FALSE)
+  y <- attr(x, "year")
+  if (is.null(y) || length(y) != 1 || is.na(y)) return(FALSE)
+  y_num <- suppressWarnings(as.numeric(y))
+  is_valid_year(y_num) && as.integer(y_num) == as.integer(year)
+}
+
 load_raw_inputs <- function(purchases_path = "amazon-purchases.csv",
                             survey_path = "survey.csv") {
   if (!file.exists(purchases_path)) {
@@ -181,10 +201,7 @@ load_raw_inputs <- function(purchases_path = "amazon-purchases.csv",
 # Stage 1 — data construction: one year, customer aggregation, underestimator
 # ------------------------------------------------------------------------------
 stage_build_dataset <- function(year, raw) {
-  year <- as.integer(year)
-  if (!is_valid_year(year)) {
-    stop("Invalid year '", year, "': expected a single whole integer year (e.g. 2021 or 2022)")
-  }
+  year <- normalise_year(year)
 
   purchases_raw <- raw$purchases_raw
   survey <- raw$survey
@@ -197,8 +214,19 @@ stage_build_dataset <- function(year, raw) {
     stop("amazon-purchases.csv is missing required column(s): ",
          paste(missing_purchase_cols, collapse = ", "))
   }
-  if (!"Survey ResponseID" %in% names(survey)) {
-    stop("survey.csv is missing required column: Survey ResponseID")
+  required_survey_cols <- c(
+    "Survey ResponseID", "Q-amazon-use-how-oft", "Q-amazon-use-howmany",
+    "Q-amazon-use-hh-size", "Q-life-changes", "Q-substance-use-cigarettes",
+    "Q-substance-use-marijuana", "Q-substance-use-alcohol"
+  )
+  missing_survey_cols <- setdiff(required_survey_cols, names(survey))
+  if (length(missing_survey_cols) > 0) {
+    stop("survey.csv is missing required column(s): ",
+         paste(missing_survey_cols, collapse = ", "))
+  }
+  if (anyDuplicated(survey[["Survey ResponseID"]])) {
+    warning("duplicate survey ids found; keeping the first row per customer")
+    survey <- survey[!duplicated(survey[["Survey ResponseID"]]), ]
   }
 
   order_year <- substr(purchases_raw[["Order Date"]], 1, 4)
@@ -353,12 +381,25 @@ stage_build_dataset <- function(year, raw) {
 # Stage 2 — per-order features and factor analysis
 # ------------------------------------------------------------------------------
 stage_features <- function(year, merged, customers) {
-  year <- as.integer(year)
+  year <- normalise_year(year)
 
   # Validation mirroring the original stage guards.
+  required_merged_cols <- c(
+    "Survey ResponseID", "Order Date", "Purchase Price Per Unit", "Quantity", "Category"
+  )
   if (!is.data.frame(merged) || nrow(merged) == 0 ||
-      !all(c("Survey ResponseID", "Order Date") %in% names(merged))) {
-    stop("Stage 1 did not produce a valid `merged` table for year ", year)
+      !all(required_merged_cols %in% names(merged))) {
+    missing_merged <- if (is.data.frame(merged)) {
+      setdiff(required_merged_cols, names(merged))
+    } else {
+      required_merged_cols
+    }
+    suffix <- if (length(missing_merged) > 0) {
+      paste0(" (missing: ", paste(missing_merged, collapse = ", "), ")")
+    } else {
+      ""
+    }
+    stop("Stage 1 did not produce a valid `merged` table for year ", year, suffix)
   }
   if (!is.data.frame(customers) || !"Survey ResponseID" %in% names(customers)) {
     stop("Stage 1 did not produce a valid `customers` table for year ", year)
@@ -521,27 +562,36 @@ stage_features <- function(year, merged, customers) {
 # Stage 3 — K-means buying-style profiles and bootstrap prevalence CIs
 # ------------------------------------------------------------------------------
 stage_clustering <- function(year, customers, features) {
-  year <- as.integer(year)
+  year <- normalise_year(year)
 
-  feat_ok <- is.data.frame(features) &&
-    is.integer(attr(features, "year")) && identical(attr(features, "year"), year)
-  cust_ok <- is.data.frame(customers) &&
-    is.integer(attr(customers, "year")) && identical(attr(customers, "year"), year)
+  feat_ok <- year_attr_matches(features, year)
+  cust_ok <- year_attr_matches(customers, year)
   if (!(feat_ok && cust_ok &&
         setequal(customers[["Survey ResponseID"]], features$customer_id))) {
     stop("Stage 3 requires features and customers aligned for year ", year)
   }
 
-  cust_flags <- customers[, c("Survey ResponseID", "n_orders", "underestimator",
-                              "solo_account", "solo_household")]
-  names(cust_flags)[1] <- "customer_id"
-  merged_feat <- merge(features, cust_flags, by = "customer_id",
-                       all.x = TRUE, sort = FALSE)
-
   feature_vars <- c(
     "avg_spend_per_order", "items_per_order", "categories_per_order",
     "avg_item_price", "sd_item_price", "pct_cheap_items"
   )
+  required_customer_cols <- c("Survey ResponseID", "n_orders", "underestimator",
+                              "solo_account", "solo_household")
+  missing_customer_cols <- setdiff(required_customer_cols, names(customers))
+  missing_feature_cols <- setdiff(c("customer_id", feature_vars), names(features))
+  if (length(missing_customer_cols) > 0) {
+    stop("Stage 3: customers table is missing required column(s): ",
+         paste(missing_customer_cols, collapse = ", "))
+  }
+  if (length(missing_feature_cols) > 0) {
+    stop("Stage 3: features table is missing required column(s): ",
+         paste(missing_feature_cols, collapse = ", "))
+  }
+
+  cust_flags <- customers[, required_customer_cols]
+  names(cust_flags)[1] <- "customer_id"
+  merged_feat <- merge(features, cust_flags, by = "customer_id",
+                       all.x = TRUE, sort = FALSE)
 
   clust_data <- merged_feat[complete.cases(merged_feat[, feature_vars]), ]
   if (nrow(clust_data) == 0) {
@@ -553,11 +603,16 @@ stage_clustering <- function(year, customers, features) {
   }
   # Scale first because avg_spend_per_order is in dollars while pct_cheap_items is 0-1.
   X_scaled <- scale(as.matrix(clust_data[, feature_vars]))
+  n_distinct_rows <- nrow(unique(X_scaled))
+  if (n_distinct_rows < 6) {
+    stop("Stage 3: need at least 6 distinct complete customer feature rows to evaluate K = 1..6; found ",
+         n_distinct_rows, ".")
+  }
 
   set.seed(16487)
   wcss <- numeric(6)
   for (k in 1:6) {
-    wcss[k] <- kmeans(X_scaled, centers = k, nstart = 25)$tot.withinss
+    wcss[k] <- suppressWarnings(kmeans(X_scaled, centers = k, nstart = 25))$tot.withinss
   }
 
   elbow_df <- data.frame(K = 1:6, WCSS = wcss)
@@ -580,7 +635,7 @@ stage_clustering <- function(year, customers, features) {
   sil_compare <- data.frame(K = 2:5, MeanSilhouette = NA_real_)
   for (k in 2:5) {
     set.seed(16487)
-    km_k <- kmeans(X_scaled, centers = k, nstart = 50)
+    km_k <- suppressWarnings(kmeans(X_scaled, centers = k, nstart = 50))
     sil_k <- silhouette(km_k$cluster, dist(X_scaled))
     sil_compare$MeanSilhouette[sil_compare$K == k] <- round(mean(sil_k[, "sil_width"]), 3)
   }
@@ -591,7 +646,7 @@ stage_clustering <- function(year, customers, features) {
   # nstart = 50 avoids bad random starts.
   K <- 3
   set.seed(16487)
-  km3 <- kmeans(X_scaled, centers = K, nstart = 50)
+  km3 <- suppressWarnings(kmeans(X_scaled, centers = K, nstart = 50))
   clust_data$cluster <- km3$cluster
 
   if (K >= 2) {
@@ -639,7 +694,7 @@ stage_clustering <- function(year, customers, features) {
     if (n == 0) return(c(Share = NA, Lower = NA, Upper = NA, N = 0))
     boot_vals <- numeric(B)
     for (b in 1:B) {
-      boot_vals[b] <- mean(sample(x, size = n, replace = TRUE))
+      boot_vals[b] <- mean(x[sample.int(n, size = n, replace = TRUE)])
     }
     ci <- quantile(boot_vals, c(0.025, 0.975))
     c(Share = mean(x), Lower = as.numeric(ci[1]), Upper = as.numeric(ci[2]), N = n)
@@ -721,21 +776,14 @@ stage_clustering <- function(year, customers, features) {
 # Stage 4 — baseline vs extended logistic models for underestimator
 # ------------------------------------------------------------------------------
 stage_classification <- function(year, customers, features) {
-  year <- as.integer(year)
+  year <- normalise_year(year)
 
-  feat_ok <- is.data.frame(features) &&
-    is.integer(attr(features, "year")) && identical(attr(features, "year"), year)
-  cust_ok <- is.data.frame(customers) &&
-    is.integer(attr(customers, "year")) && identical(attr(customers, "year"), year)
+  feat_ok <- year_attr_matches(features, year)
+  cust_ok <- year_attr_matches(customers, year)
   if (!(feat_ok && cust_ok &&
         setequal(customers[["Survey ResponseID"]], features$customer_id))) {
     stop("Stage 4 requires features and customers aligned for year ", year)
   }
-
-  feat_scores <- features[, c("customer_id", "factor1", "factor2")]
-  names(feat_scores)[1] <- "Survey ResponseID"
-  class_data <- merge(customers, feat_scores, by = "Survey ResponseID",
-                      all.x = TRUE, sort = FALSE)
 
   model_vars <- c(
     "underestimator", "Q-amazon-use-howmany", "Q-amazon-use-hh-size",
@@ -744,6 +792,22 @@ stage_classification <- function(year, customers, features) {
     "current_smoker", "current_marijuana", "current_alcohol",
     "factor1", "factor2"
   )
+  required_customer_cols <- c("Survey ResponseID", setdiff(model_vars, c("factor1", "factor2")))
+  missing_customer_cols <- setdiff(required_customer_cols, names(customers))
+  missing_feature_cols <- setdiff(c("customer_id", "factor1", "factor2"), names(features))
+  if (length(missing_customer_cols) > 0) {
+    stop("Stage 4: customers table is missing required column(s): ",
+         paste(missing_customer_cols, collapse = ", "))
+  }
+  if (length(missing_feature_cols) > 0) {
+    stop("Stage 4: features table is missing required column(s): ",
+         paste(missing_feature_cols, collapse = ", "))
+  }
+
+  feat_scores <- features[, c("customer_id", "factor1", "factor2")]
+  names(feat_scores)[1] <- "Survey ResponseID"
+  class_data <- merge(customers, feat_scores, by = "Survey ResponseID",
+                      all.x = TRUE, sort = FALSE)
 
   n_input <- nrow(class_data)
   missing_under <- is.na(class_data$underestimator)
@@ -787,6 +851,10 @@ stage_classification <- function(year, customers, features) {
   test_dat <- dat[-train_index, ]
   train_dat$Y <- droplevels(train_dat$Y)
   test_dat$Y <- droplevels(test_dat$Y)
+  if (nrow(train_dat) == 0 || nrow(test_dat) == 0) {
+    stop("Stage 4: stratified split produced an empty train or test set for year ",
+         year, ".")
+  }
   cat("Train:", nrow(train_dat), "| Test:", nrow(test_dat),
       "| Test positives:", sum(test_dat$Y == "Yes"), "\n")
 
@@ -810,6 +878,10 @@ stage_classification <- function(year, customers, features) {
 
   compute_roc <- function(actual, prob) {
     if (length(actual) == 0 || length(prob) == 0) return(NULL)
+    keep <- !is.na(actual) & !is.na(prob)
+    actual <- actual[keep]
+    prob <- prob[keep]
+    if (length(actual) == 0) return(NULL)
     actual_bin <- ifelse(actual == "Yes", 1, 0)
     if (sum(actual_bin == 1) == 0 || sum(actual_bin == 0) == 0) return(NULL)
     roc_t <- sort(unique(c(-Inf, prob, Inf)))
@@ -834,13 +906,30 @@ stage_classification <- function(year, customers, features) {
     auc
   }
 
-  baseline_formula <- Y ~ howmany + hh_size + age + income + education + gender
-  extended_formula <- Y ~ howmany + hh_size + age + income + education + gender +
-    negative_shock + logistical_shock + current_smoker + current_marijuana +
-    current_alcohol + factor1 + factor2
+  # Drop single-level factors only for degenerate samples (e.g. tiny fixtures or
+  # a split where a category is absent); on the real data this keeps every term.
+  model_formula <- function(response, terms, data) {
+    keep <- vapply(terms, function(tm) {
+      vals <- data[[tm]]
+      if (is.null(vals)) return(FALSE)
+      if (is.factor(vals) || is.character(vals)) {
+        return(length(unique(vals[!is.na(vals)])) >= 2)
+      }
+      TRUE
+    }, logical(1))
+    reformulate(terms[keep], response = response)
+  }
 
-  logit_base <- glm(baseline_formula, data = train_dat, family = binomial)
-  logit_ext <- glm(extended_formula, data = train_dat, family = binomial)
+  baseline_terms <- c("howmany", "hh_size", "age", "income", "education", "gender")
+  extended_terms <- c(
+    baseline_terms, "negative_shock", "logistical_shock", "current_smoker",
+    "current_marijuana", "current_alcohol", "factor1", "factor2"
+  )
+  baseline_formula <- model_formula("Y", baseline_terms, train_dat)
+  extended_formula <- model_formula("Y", extended_terms, train_dat)
+
+  logit_base <- suppressWarnings(glm(baseline_formula, data = train_dat, family = binomial))
+  logit_ext <- suppressWarnings(glm(extended_formula, data = train_dat, family = binomial))
 
   prob_base <- predict(logit_base, newdata = test_dat, type = "response")
   prob_ext <- predict(logit_ext, newdata = test_dat, type = "response")
@@ -849,11 +938,14 @@ stage_classification <- function(year, customers, features) {
 
   # Refit extended model on solo accounts only (drop howmany since everyone here
   # is "1 (just me!)").
-  solo_formula <- Y ~ hh_size + age + income + education + gender +
-    negative_shock + logistical_shock + current_smoker + current_marijuana +
-    current_alcohol + factor1 + factor2
+  solo_terms <- c(
+    "hh_size", "age", "income", "education", "gender",
+    "negative_shock", "logistical_shock", "current_smoker", "current_marijuana",
+    "current_alcohol", "factor1", "factor2"
+  )
   solo_train <- train_dat[train_dat$howmany == "1 (just me!)", ]
   solo_test <- test_dat[test_dat$howmany == "1 (just me!)", ]
+  solo_formula <- model_formula("Y", solo_terms, solo_train)
   solo_auc <- NA_real_
   solo_prob <- NULL
   logit_ext_solo <- NULL
@@ -868,7 +960,7 @@ stage_classification <- function(year, customers, features) {
         "| both classes in solo_test =", solo_test_ok, "\n")
   } else {
     logit_ext_solo <- tryCatch(
-      glm(solo_formula, data = solo_train, family = binomial),
+      suppressWarnings(glm(solo_formula, data = solo_train, family = binomial)),
       error = function(e) {
         cat("Solo-account extended model failed:", conditionMessage(e), "\n")
         NULL
@@ -925,7 +1017,7 @@ stage_classification <- function(year, customers, features) {
   na_ci <- matrix(NA_real_, nrow = length(coef_ext), ncol = 2,
                   dimnames = list(names(coef_ext), c("2.5 %", "97.5 %")))
   ci_ext <- tryCatch(
-    as.matrix(exp(confint(logit_ext))),
+    as.matrix(exp(suppressWarnings(confint(logit_ext)))),
     error = function(e) {
       cat("Note: could not compute confint(logit_ext) (", conditionMessage(e),
           "); confidence limits set to NA.\n", sep = "")
@@ -934,6 +1026,8 @@ stage_classification <- function(year, customers, features) {
   )
   if (nrow(ci_ext) != length(coef_ext) || ncol(ci_ext) < 2) {
     ci_ext <- na_ci
+  } else if (!is.null(rownames(ci_ext)) && all(names(coef_ext) %in% rownames(ci_ext))) {
+    ci_ext <- ci_ext[match(names(coef_ext), rownames(ci_ext)), , drop = FALSE]
   }
   or_table <- data.frame(
     term = names(coef_ext),
@@ -1004,18 +1098,29 @@ stage_classification <- function(year, customers, features) {
 # Stage 5 — spend-per-order OLS regressions (full sample and solo account)
 # ------------------------------------------------------------------------------
 stage_regression <- function(year, customers, features) {
-  year <- as.integer(year)
+  year <- normalise_year(year)
 
-  year_attr_ok <- function(x, yr) {
-    if (!is.data.frame(x)) return(FALSE)
-    y <- attr(x, "year")
-    !is.null(y) && length(y) == 1 && !is.na(y) && as.integer(y) == yr
-  }
-  if (!(year_attr_ok(customers, year) && year_attr_ok(features, year) &&
+  if (!(year_attr_matches(customers, year) && year_attr_matches(features, year) &&
         nrow(customers) > 0 && nrow(features) > 0 &&
         setequal(customers[["Survey ResponseID"]], features$customer_id))) {
     stop("Could not build aligned `features` and `customers` for year ", year,
          ". Run stage 2 and check its output.", call. = FALSE)
+  }
+
+  required_customer_cols <- c(
+    "Survey ResponseID", "underestimator", "n_orders", "Q-demos-income",
+    "Q-amazon-use-hh-size", "Q-amazon-use-howmany", "Q-amazon-use-how-oft",
+    "negative_shock", "logistical_shock", "solo_account", "solo_household"
+  )
+  missing_customer_cols <- setdiff(required_customer_cols, names(customers))
+  missing_feature_cols <- setdiff(c("customer_id", "avg_spend_per_order"), names(features))
+  if (length(missing_customer_cols) > 0) {
+    stop("Stage 5: customers table is missing required column(s): ",
+         paste(missing_customer_cols, collapse = ", "))
+  }
+  if (length(missing_feature_cols) > 0) {
+    stop("Stage 5: features table is missing required column(s): ",
+         paste(missing_feature_cols, collapse = ", "))
   }
 
   spend_col <- features[, c("customer_id", "avg_spend_per_order")]
@@ -1100,12 +1205,34 @@ stage_regression <- function(year, customers, features) {
     SE = summary_spend$Spend[, "se"]
   )
 
-  full_formula <- avg_spend_per_order ~ underestimator + negative_shock + logistical_shock +
-    underest_neg + underest_logist + income + hh_size + howmany + how_oft
+  # Drop single-level factors only for degenerate samples; on the real data all
+  # terms remain in the model unchanged.
+  lm_formula <- function(response, terms, data) {
+    keep <- vapply(terms, function(tm) {
+      vals <- data[[tm]]
+      if (is.null(vals)) return(FALSE)
+      if (is.factor(vals) || is.character(vals)) {
+        return(length(unique(vals[!is.na(vals)])) >= 2)
+      }
+      TRUE
+    }, logical(1))
+    reformulate(terms[keep], response = response)
+  }
+
+  focal_terms <- c("underestimator", "negative_shock", "logistical_shock",
+                   "underest_neg", "underest_logist")
+  full_formula <- lm_formula(
+    "avg_spend_per_order",
+    c(focal_terms, "income", "hh_size", "howmany", "how_oft"),
+    dat
+  )
 
   # In solo_dat, howmany is always "1 (just me!)" so we leave it out of the formula.
-  solo_formula <- avg_spend_per_order ~ underestimator + negative_shock + logistical_shock +
-    underest_neg + underest_logist + income + hh_size + how_oft
+  solo_formula <- lm_formula(
+    "avg_spend_per_order",
+    c(focal_terms, "income", "hh_size", "how_oft"),
+    solo_dat
+  )
 
   fit_full <- lm(full_formula, data = dat)
   fit_solo <- lm(solo_formula, data = solo_dat)
@@ -1169,9 +1296,20 @@ stage_regression <- function(year, customers, features) {
 
   extract_focal <- function(fit, label) {
     co <- summary(fit)$coefficients
-    ci <- confint(fit)
     focal <- c("underestimator", "negative_shock", "logistical_shock",
                "underest_neg", "underest_logist")
+    ci <- tryCatch(
+      confint(fit),
+      error = function(e) {
+        tryCatch(
+          confint.default(fit),
+          error = function(e2) {
+            matrix(NA_real_, nrow = length(coef(fit)), ncol = 2,
+                   dimnames = list(names(coef(fit)), c("2.5 %", "97.5 %")))
+          }
+        )
+      }
+    )
     idx <- match(focal, rownames(co))
     ci_idx <- match(focal, rownames(ci))
     data.frame(
@@ -1228,8 +1366,7 @@ stage_regression <- function(year, customers, features) {
 stage_robustness <- function(d2021, raw) {
   # Validate the 2021 customer table.
   if (!is.data.frame(d2021) || nrow(d2021) == 0 ||
-      is.null(attr(d2021, "year")) ||
-      as.integer(attr(d2021, "year")) != 2021L) {
+      !year_attr_matches(d2021, 2021L)) {
     stop("Stage 6 requires the 2021 customer table with a 2021 year attribute.")
   }
 
@@ -1242,10 +1379,9 @@ stage_robustness <- function(d2021, raw) {
     local({
       cand <- stage_build_dataset(2022L, raw)$customers
       if (!is.data.frame(cand) || nrow(cand) == 0) stop("2022 build returned no customers")
-      built_year <- attr(cand, "year")
-      if (!is.null(built_year) && as.integer(built_year) != 2022L) {
-        stop("2022 build returned data for year ", as.integer(built_year),
-             " instead of 2022; check the year handling in stage 1")
+      if (!year_attr_matches(cand, 2022L)) {
+        stop("2022 build returned data without a valid 2022 year attribute; ",
+             "check the year handling in stage 1")
       }
       cand
     }),
