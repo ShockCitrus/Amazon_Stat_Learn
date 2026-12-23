@@ -258,4 +258,11 @@ We also learned how to work as a team on real data and data pipelines---pruning 
 \end{itemize}
 \textbf{Limitations.} The analysis is observational, so we report associations, not causal effects. The survey has no response timestamp; 2021 answers are assumed to describe 2021. Orders are identified by date only. The classification uses a single 75/25 split with no cross-validation. Complete-case exclusions and missing-category/single-item exclusions are documented (4,775 complete feature rows; 4,349 complete classification rows; 165 survey respondents without 2021 purchases). The \$15 cheap-item cutoff and $K = 3$ are design choices; bootstrap CIs ignore cluster-assignment and factor-analysis uncertainty; and the 2022 comparison is a descriptive check, not a model validation.
 
+\vspace{0.15em}
+\begin{center}
+{\large\bfseries REPRODUCIBILITY AND INPUTS}
+\end{center}
+\small
+The analysis requires only the two original files, \var{amazon-purchases.csv} and \var{survey.csv}. In \var{amazon_analysis.R}, the default \var{RUN_FULL_MERGE_ONLY <- FALSE} runs the complete 2021 analysis and descriptive 2022 check directly from those inputs; \var{amazon_merged.csv} is not required. The full-history item-level merge \var{amazon_merged.csv} (all purchase years, equivalent to \var{merge_datasets.R}) is an optional separate output, produced only by setting \var{RUN_FULL_MERGE_ONLY <- TRUE} and clicking Source/Run All or by running \var{Rscript amazon_analysis.R merge}. The switch \var{SAVE_CSVS <- FALSE} (default) keeps all results in memory and writes no CSVs; setting it to \var{TRUE} writes the intermediate analysis CSVs, but never \var{amazon_merged.csv}.
+
 \end{document}

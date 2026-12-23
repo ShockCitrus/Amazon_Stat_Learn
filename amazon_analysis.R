@@ -12,30 +12,38 @@
 #   Stage 6: descriptive 2021 vs 2022 order-rate/prevalence check
 #
 # ------------------------------------------------------------------------------
-# TWO WAYS TO RUN THIS SCRIPT (RStudio or terminal)
+# INPUTS, OUTPUTS AND HOW TO RUN (RStudio or terminal)
 # ------------------------------------------------------------------------------
-# 1. MAIN ANALYSIS (2021 pipeline + descriptive 2022 check)
+# Required inputs (working directory = repository root):
+#   amazon-purchases.csv and survey.csv.
+# amazon_merged.csv is NOT an input and is NOT needed to run the analysis.
+#
+# 1. MAIN ANALYSIS (RUN_FULL_MERGE_ONLY <- FALSE; default)
+#    Runs stages 1-6 directly from amazon-purchases.csv and survey.csv (2021
+#    analysis + descriptive 2022 check). It does not read or create
+#    amazon_merged.csv.
 #    - RStudio: keep RUN_FULL_MERGE_ONLY <- FALSE below and click Source /
 #      Run All.
 #    - Terminal: Rscript amazon_analysis.R
 #
-# 2. FULL-HISTORY ITEM-LEVEL MERGE -> amazon_merged.csv
-#    (all purchase years, equivalent to merge_datasets.R; needs data.table)
-#    - RStudio: change RUN_FULL_MERGE_ONLY to TRUE on the line below, then
-#      click Source / Run All. This runs ONLY the merge and stops.
+# 2. FULL-HISTORY ITEM-LEVEL MERGE -> amazon_merged.csv (optional, separate)
+#    Equivalent to merge_datasets.R: joins ALL purchase years, item level,
+#    with survey answers. It is an optional output, not a prerequisite.
+#    - RStudio: change RUN_FULL_MERGE_ONLY to TRUE below, then click Source /
+#      Run All. This runs ONLY the merge and stops.
 #    - Terminal: Rscript amazon_analysis.R merge
 #      Optional arguments: [purchases.csv] [survey.csv] [output.csv]
 #    Set RUN_FULL_MERGE_ONLY back to FALSE to run the main analysis again.
 #
-# Both modes expect amazon-purchases.csv and survey.csv in the working
-# directory (the repository root).
+# CSV outputs:
+#   SAVE_CSVS (default FALSE, defined under "Shared helpers" below) controls
+#   only the intermediate CSVs written by the analysis stages. With FALSE they
+#   stay in memory (nothing written); with TRUE they are written (needed to
+#   rebuild figures). SAVE_CSVS never creates amazon_merged.csv: that file is
+#   produced only by mode 2 / the `merge` command.
 #
 # Other usage:
 #   Rscript amazon_analysis.R 2022            # stages 1-5 for 2022 (skips stage 6)
-#
-# CSV outputs are skipped by default so a run leaves the working directory
-# clean. Set SAVE_CSVS <- TRUE before sourcing the script, or edit the default
-# below to TRUE, to write the generated CSVs (needed by report/make_figures.R).
 #
 # Required packages for the analysis: ggplot2, cluster.
 # Optional package for the merge: data.table.
@@ -114,7 +122,8 @@ merge_full_history <- function(purchases_path = "amazon-purchases.csv",
 # ------------------------------------------------------------------------------
 # Set to TRUE before sourcing the script (or edit the default here) to write the
 # generated CSV outputs. The stages pass results in memory; CSVs are only needed
-# for report/make_figures.R and manual inspection.
+# for report/make_figures.R and manual inspection. This controls only the
+# analysis-stage CSVs, NOT amazon_merged.csv (see RUN_FULL_MERGE_ONLY above).
 if (!exists("SAVE_CSVS", inherits = FALSE)) {
   SAVE_CSVS <- FALSE
 }
