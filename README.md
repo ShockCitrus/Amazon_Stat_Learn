@@ -7,7 +7,9 @@ survey. The full project proposal is in [`docs/proposal.pdf`](docs/proposal.pdf)
 
 Why does **actual** order frequency (derived from transaction data) differ from
 the **self-reported** frequency in `Q-amazon-use-how-oft`? Two non-exclusive
-hypotheses:1. **Shared accounts / households** — orders are placed by other people, or
+hypotheses:
+
+1. **Shared accounts / households** — orders are placed by other people, or
    through household routines (also memory bias, subscriptions).
 2. **Unmonitored / impulsive buying** — fragmented, low-ticket, high-variety
    purchases consistent with mood regulation, predicted by buying style,
@@ -15,20 +17,54 @@ hypotheses:1. **Shared accounts / households** — orders are placed by other pe
 
 ## Pipeline
 
-| Stage | Script | Status |
+`amazon_analysis.R` is the **single-file analysis deliverable**: it runs all six
+stages in order and keeps the analysis results in memory (writing intermediate
+CSVs only when `SAVE_CSVS <- TRUE`). It also contains an optional full-history
+item-level merge helper equivalent to `merge_datasets.R`. The corrected report
+lives in [`report/`](report/).
+
+| Stage | In `amazon_analysis.R` | Numbered script |
 |---|---|---|
-| Merge purchases with survey (item level, all years) | `merge_datasets.R` | done |
-| 2021 customer-level analysis dataset + `underestimator` | `01_build_dataset.R` | planned |
-| Per-order features, factor analysis, k-means profiles | `02_features.R`, `03_clustering.R` | planned |
-| Logistic regression / tree / random forest for `underestimator` | `04_classification.R` | planned |
-| Spend-per-order and overspending regression | `05_regression.R` | planned |
+| Optional full-history merge (item level, all years) | `RUN_FULL_MERGE_ONLY` switch or `merge` subcommand | `merge_datasets.R` |
+| Filter to one year, join survey, customer aggregation, `underestimator`, subsets | `stage_build_dataset()` | `01_build_dataset.R` |
+| Per-order features and factor analysis | `stage_features()` | `02_features.R` |
+| K-means buying-style profiles | `stage_clustering()` | `03_clustering.R` |
+| Logistic regression for `underestimator` (baseline vs extended) | `stage_classification()` | `04_classification.R` |
+| Spend-per-order regression (full sample and solo-account) | `stage_regression()` | `05_regression.R` |
+| 2022 order-rate descriptive check | `stage_robustness()` | `06_robustness.R` |
 
-Analysis dataset plan: keep 2021 transactions only, group item rows by
-customer and `Order Date` to obtain real orders, then attach survey answers and
-build the subsets (full sample, solo account, solo account and solo household).
+The numbered files at the repository root remain for stage-by-stage development
+and reference.
 
-`merge_datasets.R` is the initial full-history, item-level merge; the
-customer-level 2021 dataset is built from it (or directly from the sources).
+The analysis keeps 2021 transactions, groups item rows by customer and
+`Order Date` to obtain real orders, attaches survey answers and builds the
+analysis subsets (full sample, solo account, solo account and solo household).
+
+Stage 1 filters the purchases to the analysis year (2021 by default; pass
+`2022` on the command line or set `year <- 2022` for the robustness check) and
+builds the customer-level table with `underestimator` and the analysis subsets.
+It keeps only the purchase columns needed downstream (`Survey ResponseID`,
+`Order Date`, `Purchase Price Per Unit`, `Quantity`, `Category`). Later stages
+build per-order features/factor scores, k-means profiles, logistic regressions
+for `underestimator` (baseline vs extended with shocks, substance use and
+buying-style factors), spend-per-order regressions and the descriptive 2022
+order-rate/prevalence check. Decision trees, random forests and the proposal's
+overspending outcome are intentionally out of scope for this pipeline.
+
+### Required inputs and optional full-history merge
+
+The analysis needs only `amazon-purchases.csv` and `survey.csv` in the working
+directory (the repository root). `amazon_merged.csv` is **not** an input and is
+not needed to run the analysis: with `RUN_FULL_MERGE_ONLY <- FALSE` (default),
+`amazon_analysis.R` reads the two raw files directly, filters to the analysis
+year and joins survey answers at customer level in memory.
+
+The full-history item-level merge (`amazon_merged.csv`, all purchase years,
+equivalent to `merge_datasets.R`) is an optional separate output. It is produced
+only by setting `RUN_FULL_MERGE_ONLY <- TRUE` and clicking **Source / Run All**
+in RStudio, or by running `Rscript amazon_analysis.R merge`; that mode runs only
+the merge and stops. The normal analysis never reads or creates
+`amazon_merged.csv`.
 
 ## Data
 
@@ -36,7 +72,16 @@ customer-level 2021 dataset is built from it (or directly from the sources).
 |---|---|---|
 | `survey.csv` | ~1.3 MB | One row per customer: demographics, Amazon usage, attitudes |
 | `amazon-purchases.csv` | ~299 MB | One row per purchased item, keyed by `Survey ResponseID` |
-| `amazon_merged.csv` | ~737 MB | Generated by `merge_datasets.R` (not committed) |
+| `amazon_merged.csv` | ~737 MB | Optional full-history merge output (`RUN_FULL_MERGE_ONLY` / `amazon_analysis.R merge` / `merge_datasets.R`); not an analysis input and not committed |
+| `amazon_2021.csv`, `customers_2021.csv` | generated | Generated by `amazon_analysis.R` when `SAVE_CSVS <- TRUE` (not committed) |
+
+When CSV saving is enabled (`SAVE_CSVS <- TRUE`), the analysis stages write
+further `*_<year>.csv` summaries (`orders_`, `features_`, `clusters_`,
+`classification_`, `regression_coefs_`, …), `robustness_2022.csv` and
+`robustness_transitions_2022.csv`; all `*.csv` files are gitignored. By default
+`SAVE_CSVS` is `FALSE` and `amazon_analysis.R` keeps results in memory and
+writes no CSVs. `SAVE_CSVS` controls only these intermediate analysis CSVs and
+never creates `amazon_merged.csv` (use the full-history merge mode for that).
 
 The join key is `Survey ResponseID` (customer id). The survey has one row per
 customer (5,027); purchases have one row per item (1,850,717). The merge is a
@@ -49,11 +94,69 @@ Use base `read.csv()` or `readr::read_csv()`. `data.table::fread` in the tested
 version (1.18.6.1) does not unescape doubled quotes inside quoted fields and
 strips trailing whitespace, which corrupts product titles.
 
-## Reproducing the merged dataset
+## Reproducing the datasets
+
+### From RStudio
+
+- **Main analysis (2021 + descriptive 2022 check):** open `amazon_analysis.R`,
+  keep `RUN_FULL_MERGE_ONLY <- FALSE`, and click **Source** / **Run All**. It
+  reads only `amazon-purchases.csv` and `survey.csv`; `amazon_merged.csv` is not
+  needed.
+- **Full-history item-level merge (`amazon_merged.csv`, all years):** change
+  `RUN_FULL_MERGE_ONLY <- TRUE` near the top of `amazon_analysis.R` and click
+  **Source** / **Run All**. That runs only the merge and stops; set it back to
+  `FALSE` for the main analysis. This merge is optional and is not an input to
+  the analysis. Alternatively, run `Rscript amazon_analysis.R merge` in the
+  RStudio Terminal.
+- **Analysis CSV outputs (optional):** keep `SAVE_CSVS <- FALSE` (default) to
+  write nothing, or set `SAVE_CSVS <- TRUE` (under Shared helpers) to write the
+  intermediate analysis CSVs. This never creates `amazon_merged.csv`.
+- Both modes need `amazon-purchases.csv` and `survey.csv` in the working
+  directory (the repository root), and the merge needs `data.table`.
+
+### From the terminal
 
 ```r
-Rscript merge_datasets.R   # writes amazon_merged.csv
+# run from the repository root (requires local survey.csv and amazon-purchases.csv)
+Rscript amazon_analysis.R         # full 2021 pipeline + descriptive 2022 check (all stages)
+Rscript amazon_analysis.R 2022    # stages 1-5 for 2022 only (stage 6 needs 2021 as base)
+Rscript amazon_analysis.R merge   # optional full-history item-level merge -> amazon_merged.csv (not needed for analysis)
+
+# CSV outputs are skipped by default. To write them (needed to rebuild figures),
+# edit SAVE_CSVS <- TRUE in amazon_analysis.R, or run:
+Rscript -e 'SAVE_CSVS <- TRUE; source("amazon_analysis.R")'
+
+# Report figures and PDF
+Rscript report/make_figures.R     # rebuilds report/figures/*.png from the outputs above
+cd report && pdflatex Do_We_Really_Know_Report_Corrected.tex   # run twice
 ```
+
+The numbered scripts remain runnable for stage-by-stage development (later
+stages source earlier scripts as needed):
+
+```r
+Rscript 01_build_dataset.R        # 2021 analysis base -> amazon_2021.csv, customers_2021.csv
+Rscript 02_features.R             # per-order features/factors -> orders_2021.csv, features_2021.csv
+Rscript 03_clustering.R           # k-means profiles -> clusters_2021.csv, cluster_profiles_2021.csv, cluster_shares_2021.csv
+Rscript 04_classification.R       # logistic models -> classification_results_2021.csv, classification_thresholds_2021.csv, logit_*_or_2021.csv
+Rscript 05_regression.R           # spend per order -> regression_coefs_2021.csv
+Rscript 06_robustness.R           # 2022 descriptive check -> robustness_2022.csv
+```
+
+Required R packages: `ggplot2` (plots), `cluster` (stage 3) and `data.table`
+(full-history merge via `RUN_FULL_MERGE_ONLY` / `merge` subcommand, or
+`merge_datasets.R`, for joining/writing; never `data.table::fread`). Install them
+once with:
+
+```r
+install.packages(c("ggplot2", "cluster", "data.table"))
+```
+
+Scripts assume the working directory is the repository root. `amazon_analysis.R`
+accepts an optional year as its first command-line argument
+(`Rscript amazon_analysis.R 2022`); stage 6 rebuilds 2022 internally (and, when
+CSV saving is enabled, writes `amazon_2022.csv`/`customers_2022.csv`), so it
+only runs for the 2021 base.
 
 ## Workflow
 

@@ -1,0 +1,268 @@
+\documentclass[10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.45cm,top=1.25cm,bottom=1.45cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{multicol}
+\definecolor{accent}{HTML}{C83737}
+\definecolor{slate}{HTML}{4C78A8}
+\definecolor{softgray}{HTML}{666666}
+\hypersetup{colorlinks=true, linkcolor=slate, urlcolor=slate}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\setlist[itemize]{leftmargin=1.1em,itemsep=0.15em,topsep=0.2em}
+\setlist[enumerate]{leftmargin=1.3em,itemsep=0.25em,topsep=0.2em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\renewcommand{\arraystretch}{1.12}
+\titleformat{\section}{\large\bfseries\color{black}}{}{0em}{}
+\titlespacing*{\section}{0pt}{0.45em}{0.2em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{softgray}STATISTICAL LEARNING $\cdot$ PROJECT REPORT}
+\fancyhead[R]{\footnotesize\color{softgray}Diego Madro\~nal, Daniel P\'erez and Zhe Chen.}
+\fancyfoot[L]{\footnotesize\color{softgray}Do We Really Know How Often We Shop on Amazon?}
+\fancyfoot[R]{\footnotesize\color{softgray}\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\newcommand{\scriptnote}[1]{\begin{center}\footnotesize\color{softgray}\texttt{amazon\_analysis.R --- #1}\end{center}\vspace{-0.35em}}
+\newcommand{\question}[1]{\begin{center}\normalsize\bfseries #1\end{center}\vspace{-0.35em}}
+\newcommand{\var}[1]{\texttt{\detokenize{#1}}}
+\raggedbottom
+
+\begin{document}
+\thispagestyle{fancy}
+
+\begin{center}
+{\LARGE\bfseries Do We Really Know How Often We Shop on Amazon?}\\[0.35em]
+{\small Is underestimating Amazon order frequency mainly explained by account sharing, or do solo shoppers also lose track when they buy low-priced everyday items---and does underestimating translate into higher spending per order?}\\[0.25em]
+{\footnotesize\color{softgray}Statistical Learning Project Report $\cdot$ December 2026}
+\end{center}
+\vspace{-0.3em}
+\hrule height 0.8pt
+\vspace{0.2em}
+
+\section*{Data construction}
+\question{How do we measure actual vs.\ self-reported order frequency cleanly for the year 2021?}
+Starting from 1,850,717 raw purchase rows and 5,027 survey responses, we restrict the analysis to 2021 (467,870 item rows, 4,862 customers) so multi-year and pandemic-era shifts are not mixed together, and keep only the five purchase columns needed downstream. We define one order as one distinct \var{(Survey ResponseID, Order Date)} pair (202,424 orders total), so buying multiple items on the same day counts as a single order, and compute \var{orders_per_month = n_orders / 12}. Comparing this actual rate against the survey bracket upper bounds (5 for ``Less than 5 times per month'' and 10 for ``5--10 times per month'') defines \var{underestimator = 1} whenever actual orders strictly exceed the reported ceiling; exact boundary values (15 customers) are conservatively not counted. Customers in ``More than 10 times per month'' (372 respondents) have no upper bound and are set to \var{NA}. Out of 4,490 defined customers in 2021, 393 (8.75\%) underestimate their order frequency. Figure~1 highlights these right tails crossing the 5 and 10 orders-per-month cutoffs. We also extract \var{solo_account}, \var{solo_household}, grouped life changes (\var{negative_shock}, \var{logistical_shock}), and substance-use flags for later modelling; blank or ``Prefer not to say'' answers are kept as \var{NA} rather than silently coded as 0, and the 165 survey respondents with no 2021 purchases are absent from the customer-level file.
+
+\section*{Feature extraction}
+\question{Can we capture shopping style without leaking total order volume, and compress correlated metrics into clean dimensions?}
+Annual total spend or annual category counts would grow mechanically with \var{n_orders} and leak the target variable. Instead, we build six per-order/per-item intensity features: \var{avg_spend_per_order}, \var{items_per_order}, \var{categories_per_order}, \var{avg_item_price}, \var{sd_item_price} and \var{pct_cheap_items} (share of items under \$15). Because 85 single-item buyers have \var{sd_item_price = NA} and 2 customers have only missing-category orders (\var{categories_per_order = NA}), Factor Analysis is fitted on the 4,775 complete customers after standardizing. In the correlation matrix, \var{items_per_order} and \var{categories_per_order} correlate at 0.95, and \var{avg_item_price} and \var{sd_item_price} at 0.80. Because the features split into two correlated blocks, we fit a 2-factor varimax \var{factanal()} model (loadings printed with cutoff = 0.40; the 2-factor model is a simplification and rotation signs are arbitrary). Together the factors explain 77.5\% of variance: Factor~1 (41.6\%) captures Price \& Spend Level (\var{avg_item_price} 0.986, \var{sd_item_price} 0.804, \var{avg_spend_per_order} 0.797, \var{pct_cheap_items} $-$0.489), and Factor~2 (35.9\%) captures Basket Size \& Variety (\var{items_per_order} 0.988, \var{categories_per_order} 0.958), as shown in Figure~\ref{fig:loadings}.
+
+\begin{center}
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=6.3cm,keepaspectratio]{figures/fig1_orders_frequency_2021.png}
+\captionof{figure}{Actual monthly orders against self-reported frequency bracket, 2021. Dashed red lines mark the upper bound where customers become underestimators.}
+\scriptnote{Stage 1}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=6.3cm,keepaspectratio]{figures/fig2_factor_loadings_2021.png}
+\captionof{figure}{Varimax factor loadings of the six per-order shopping-style features.}\label{fig:loadings}
+\scriptnote{Stage 2}
+\end{minipage}
+\end{center}
+
+\vspace{-0.2em}
+\section*{Buying-style profiles and underestimation}
+\question{Do underestimators concentrate in a ``low-price, high-variety'' buying profile---even among solo-account shoppers?}
+We expect customers buying inexpensive everyday items across multi-item baskets to lose track of orders more often than rare high-ticket buyers, even when nobody else uses the account. To test this without leaking \var{underestimator} or \var{n_orders}, we apply K-means clustering (\var{nstart = 50}) on the six standardized per-order features. Testing $K = 1,\dots,6$ gives a WCSS elbow around $K = 3$; mean silhouette widths are 0.488 ($K=2$), 0.475 ($K=3$), 0.299 ($K=4$) and 0.294 ($K=5$). Because $K = 2$ has a slightly higher silhouette, $K = 3$ is an interpretability choice rather than a uniquely optimal clustering; we keep it because it separates three interpretable buying styles on the 4,775 complete-feature customers:
+\begin{itemize}
+\item \textbf{High-ticket buyers} (cluster 3, $n = 251$): \$146.81 per order, 1.99 items/order, \$74.51 average item price, 30\% cheap items.
+\item \textbf{High-variety cheap baskets} (cluster 1, $n = 530$): \$85.99 per order, 4.70 items across 3.71 categories/order, \$18.47 average item price, 64\% cheap items.
+\item \textbf{Routine low-ticket buyers} (cluster 2, $n = 3{,}994$): \$47.92 per order, 1.95 items/order, \$23.93 average item price, 50\% cheap items.
+\end{itemize}
+The high-variety cheap and routine clusters account for 92.1\% of clustered revenue and 96.7\% of orders. After forming the clusters unsupervised, we bring \var{underestimator} back in and compute 2,000-resample bootstrap 95\% percentile CIs across the Full sample, Solo\_account and Solo\_account\_household. These CIs are within-cluster percentile intervals over defined outcomes only; they ignore cluster-assignment and factor-analysis uncertainty, and small solo-household cells are coarse.
+
+\begin{center}
+\begin{minipage}[t]{0.4\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=4.1cm,keepaspectratio]{figures/fig3_elbow_2021.png}
+\captionof{figure}{Elbow plot of the total within-cluster sum of squares. $K = 3$ is an interpretability choice.}
+\scriptnote{Stage 3}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.58\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=4.1cm,keepaspectratio]{figures/fig4_clusters_pca_2021.png}
+\captionof{figure}{The three K-means clusters ($K = 3$) projected onto PC1 and PC2 (PCA is visualization only).}
+\scriptnote{Stage 3}
+\end{minipage}
+\end{center}
+
+\begin{center}
+\begin{minipage}[t]{0.355\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=4.6cm,keepaspectratio]{figures/fig5_cluster_shares_2021.png}
+\captionof{figure}{Underestimator rate by buying style, with 95\% bootstrap CIs.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.615\textwidth}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.75cm}ccc@{}}
+\toprule
+\textbf{Profile} & \textbf{Full} & \textbf{Solo} & \textbf{Solo+hh} \\
+\midrule
+\rowcolor{accent!12}
+High-ticket & 1.7 [0.4, 3.3] & 1.5 [0.0, 3.6] & 1.4 [0.0, 4.1] \\
+High-variety cheap & 9.2 [6.7, 11.8] & 6.2 [3.8, 8.7] & 8.5 [3.9, 14.0] \\
+Routine low-ticket & 9.3 [8.4, 10.3] & 6.6 [5.7, 7.6] & 5.9 [4.2, 7.5] \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Underestimator rate, \% [95\% bootstrap CI]. Solo+hh = single account, one-person household.}
+\end{minipage}
+\end{center}
+\vspace{-0.4em}
+\small The high-ticket rate is clearly below the other profiles in the full and solo-account samples, with non-overlapping 95\% bootstrap intervals (full: 3.3\% vs.\ 6.7\%; solo: 3.6\% vs.\ 3.8\%); in the small solo+household cell the intervals overlap slightly (4.1\% vs.\ 3.9\%), so separation is less clear. High-ticket buyers rarely underestimate (1.4\%--1.7\%), and the gap persists in solo-account (1.5\% vs.\ 6.2\%--6.6\%) and solo+household (1.4\% vs.\ 5.9\%--8.5\%) subsets, consistent with sharing not being the only factor. High-variety and routine buyers have nearly identical full-sample rates (9.2\% vs.\ 9.3\%): underestimators are depleted among premium/high-ticket buyers rather than concentrated in a distinct cheap cluster. These are observational associations; cross-sectional data cannot identify the mechanism.
+
+\newpage
+\section*{Classification of underestimators}
+\question{Is underestimating mainly explained by account sharing (\var{howmany}), or do demographics, life shocks and buying style (\var{factor1}, \var{factor2}) still matter?}
+\scriptnote{Stages 2 and 4}
+Across the 4,349 complete customers (from 4,862: 372 dropped because \var{underestimator} is undefined, including ``More than 10/month'', and 141 dropped for missing controls or factor scores), the target $Y$ is an imbalanced binary outcome (387 Yes = 8.9\% vs.\ 3,962 No = 91.1\%), evaluated on a stratified 75/25 split (3,261 train; 1,088 test with 97 positives). We compare a parsimonious logistic baseline (\var{howmany}, \var{hh_size}, demographics) with an extended logistic model (adding life shocks, substance use and \var{factor1}, \var{factor2}). Logistic regression (\var{glm(\dots, family = binomial)}) suits this problem because it keeps variance low with a smooth additive signal, supports threshold/ranking diagnostics under imbalance, and is directly interpretable through odds ratios (\var{exp(coef)}). This is a single stratified split (no cross-validation), so test metrics are noisy; lower thresholds are descriptive diagnostics on that split, not used to select a deployed cutoff. At the default 0.5 cutoff, accuracy looks high (91.1\%) only because both models predict ``No'' for almost everyone (Sensitivity = 0.000; Precision/F1 undefined). Lowering the extended model cutoff recovers some true underestimators at the cost of more false positives: at 0.2 (Accuracy 0.863, Sensitivity 0.144, Specificity 0.933, Precision 0.175, F1 0.158) and at 0.1 (Accuracy 0.714, Sensitivity 0.515, Specificity 0.734, Precision 0.159, F1 0.243). The extended model improves test AUC only modestly over the baseline (0.672 vs.\ 0.641). In the solo-account subset, extended AUC drops to 0.596, indicating weak discrimination there.
+
+\begin{center}
+\begin{minipage}[t]{0.45\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=5.9cm,keepaspectratio]{figures/fig6_roc_2021.png}
+\captionof{figure}{ROC curves: baseline and extended logistic models on the single 2021 test split.}
+\scriptnote{Stage 4}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.53\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=5.9cm,keepaspectratio]{figures/fig7_odds_ratios_2021.png}
+\captionof{figure}{Odds ratios (\var{exp(beta)}) with 95\% CIs, extended logistic model.}
+\scriptnote{Stage 4}
+\end{minipage}
+\end{center}
+
+\begin{center}
+\begin{tabularx}{0.82\textwidth}{@{}lccccc@{}}
+\toprule
+\textbf{Threshold} & \textbf{Accuracy} & \textbf{Sensitivity} & \textbf{Specificity} & \textbf{Precision} & \textbf{F1} \\
+\midrule
+\rowcolor{accent!18} $t = 0.5$ & 0.911 & 0.000 & 1.000 & n/a & n/a \\
+$t = 0.3$ & 0.900 & 0.021 & 0.986 & 0.125 & 0.035 \\
+\rowcolor{accent!18} $t = 0.2$ & 0.863 & 0.144 & 0.933 & 0.175 & 0.158 \\
+$t = 0.1$ & 0.714 & 0.515 & 0.734 & 0.159 & 0.243 \\
+\midrule
+\multicolumn{6}{@{}p{0.82\textwidth}@{}}{\footnotesize\textbf{Table 2.} Extended logistic model: threshold diagnostics on the single test split. n/a = undefined (no positives predicted). At $t = 0.5$ accuracy looks strong only because the model predicts ``No'' for everyone.} \\
+\end{tabularx}
+\end{center}
+\vspace{-0.2em}
+\small \textbf{Odds ratios (extended logistic, observational associations).} Relative to one user, account sharing has OR 2.16 [1.61, 2.89] for 2 users, 4.43 [2.84, 6.80] for 3, and 4.20 [2.17, 7.76] for 4+ users. Older age is also strongly associated: 35--44 vs.\ 18--24 OR 3.27 [1.98, 5.63], and 65+ vs.\ 18--24 OR 5.06 [2.40, 10.55]. Consistent with clustering, higher Factor~1 (price dimension) is associated with lower odds of underestimating (OR 0.719, 95\% CI [0.569, 0.889]); Factor~2 (OR 1.016 [0.885, 1.145]), negative shock (0.842 [0.554, 1.244]), logistical shock (0.963 [0.704, 1.304]) and regular alcohol (0.878 [0.676, 1.137]) show no clear association (CIs include 1). Because the data are observational and the model uses one split, these are associations, not causal effects.
+
+\newpage
+\section*{Spending per order and life shocks}
+\question{Does losing track of order frequency go with higher dollar spending per order, or with smaller everyday orders?}
+Since \var{avg_spend_per_order} is a continuous dollar response, OLS linear regression (\var{lm()}) estimates the dollar gap with 95\% CIs while controlling for \var{income}, \var{hh_size}, \var{howmany} and \var{how_oft}, with explicit \var{transform()} shock interactions (\var{underest_neg}, \var{underest_logist}). We fit this on the Full sample ($n = 4{,}490$) and Solo accounts ($n = 3{,}246$, omitting \var{howmany}). The complete-case filter drops 372 customers whose \var{underestimator} is undefined (including ``>10 times per month'') and none for missing covariates. The Solo\_account\_household model is not fitted: it is out of scope and the negative-shock interaction cell has only 6 underestimators.
+
+\begin{center}
+\begin{minipage}[t]{0.385\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=5.3cm,keepaspectratio]{figures/fig8_spend_means_2021.png}
+\captionof{figure}{Average spend per order, underestimators vs.\ others, with unadjusted 95\% CIs.}
+\scriptnote{Stage 5}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\textwidth,height=5.3cm,keepaspectratio]{figures/fig9_robustness_2022.png}
+\captionof{figure}{Underestimator prevalence, 2021 vs.\ 2022, by sample.}
+\scriptnote{Stage 6}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.26\textwidth}
+\small
+Underestimators spend less per order: about \$5.49 less in the full sample (\$53.18 vs.\ \$58.04 unadjusted) and \$8.23 less among solo accounts (\$50.29 vs.\ \$57.68 unadjusted). Both adjusted effects are significant at 5\%. The interaction terms are not significant ($p \geq 0.61$). Logistical shock adds \$3.29 ($p = 0.036$) in the full model; negative shock is marginal (+\$3.998, $p = 0.053$). Adjusted $R^2$ is below 0.01 (0.0081 full; 0.0093 solo), so order-level spend is noisy and skewed. Descriptively, underestimators place far more orders and spend more per year in total (unadjusted mean \$5,900 vs.\ \$1,621, $3.64\times$; 25.9\% of annual spend and 26.1\% of orders), but less per order---consistent with frequent, smaller everyday orders rather than big-ticket splurges.
+\end{minipage}
+\end{center}
+
+\begin{center}
+\begin{tabularx}{0.9\textwidth}{@{}lcc@{}}
+\toprule
+\textbf{Term} & \textbf{Full sample ($n = 4{,}490$)} & \textbf{Solo account ($n = 3{,}246$)} \\
+\midrule
+\rowcolor{accent!18} \var{underestimator} & $-$5.49 [$-$10.78, $-$0.21], $p = 0.042$ & $-$8.23 [$-$15.79, $-$0.67], $p = 0.033$ \\
+Adjusted $R^2$ & 0.0081 & 0.0093 \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Spend-per-order regression coefficients (95\% CIs) for the focal underestimator term.}
+
+\vspace{0.8em}
+\footnotesize
+\begin{tabularx}{0.8\textwidth}{@{}lccc@{}}
+\toprule
+\textbf{Year} & \textbf{Orders/month (mean)} & \textbf{Underestimators} & \textbf{Solo / Solo+hh} \\
+\midrule
+\rowcolor{accent!12} 2021 & 3.47 & 393/4,490 (8.8\%) & 6.2\% / 5.9\% \\
+2022 & 3.33 & 294/4,491 (6.5\%) & 4.4\% / 4.7\% \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Summary of the descriptive 2022 order-rate check (same fixed self-report in both years).}\label{tab:robust}
+\end{center}
+
+\vspace{-0.6em}
+\small
+\textbf{Descriptive 2022 order-rate check.} Since the survey has no timestamp, we apply the same fixed self-report to 2022 and compare 2021 and 2022 as two cross-sections; the classification and regression models are not refitted for 2022 (Table~\ref{tab:robust}). 2021: 4,862 customers, 202,424 orders, 3.47 mean (2.42 median) orders/month, 393/4,490 (8.8\%) defined underestimators. 2022: 4,868 customers, 194,308 orders, 3.33 mean (2.25 median) orders/month, 294/4,491 (6.5\%) defined underestimators. Of the 4,760 customers present in both years, 4,390 are defined in both; 4,133 (94.1\%) kept the same status (3,918 stayed non-underestimators, 79 became underestimators, 178 stopped, 215 stayed underestimators), dominated by non-underestimators. Agreement beyond chance is moderate (Cohen's $\kappa = 0.595$), and only 215/393 (54.7\%) of 2021 underestimators remain underestimators in 2022. The solo-versus-shared pattern holds in both years (solo account 6.2\% vs.\ 4.4\%; full sample 8.8\% vs.\ 6.5\%; solo account + household 5.9\% vs.\ 4.7\%). Because the self-report is fixed, this is a descriptive check, not a validation of the 2021 models or of self-report itself.
+\newpage
+\section*{Conclusions}
+\begin{center}
+\setlength{\fboxsep}{6pt}
+\fcolorbox{accent}{white}{\begin{minipage}[t]{0.29\textwidth}\centering
+{\large\bfseries 2.16--4.43$\times$}\\[2pt]
+\small higher odds of underestimating with 2, 3 or 4+ users on one account, versus one user
+\end{minipage}}\hfill
+\fcolorbox{accent}{white}{\begin{minipage}[t]{0.29\textwidth}\centering
+{\large\bfseries 6.2--6.6\%}\\[2pt]
+\small underestimator rate of high-variety and routine buyers on solo accounts, against 1.5\% for high-ticket buyers
+\end{minipage}}\hfill
+\fcolorbox{accent}{white}{\begin{minipage}[t]{0.29\textwidth}\centering
+{\large\bfseries $-$5.49\$}\\[2pt]
+\small lower spend per order for underestimators in the full sample ($-$8.23\$ for solo accounts)
+\end{minipage}}
+\end{center}
+
+\vspace{-0.2em}
+\begin{center}
+{\large\bfseries ANSWERING THE ROOT QUESTION}
+\end{center}
+\small
+Returning to our root question---is underestimating Amazon order frequency mainly explained by account sharing, or do solo shoppers also lose track on low-priced everyday items, and does it translate into higher spend per order?---our analysis yields three linked, observational conclusions:
+\begin{enumerate}
+\item \textbf{Account sharing is a strong structural correlate.} Sharing an account with 2, 3 or 4+ users is associated with higher odds of underestimating (OR 2.16$\times$--4.43$\times$), and older age also shows strong associations (35--44 OR 3.27; 65+ OR 5.06 vs.\ 18--24). This is consistent with deliveries placed by other household/account members inflating the account's actual order count, though it does not establish causation.
+\item \textbf{Solo shoppers still underestimate when buying routine, low-priced items.} Even when restricting to solo accounts and solo households, high-variety cheap and routine low-ticket shoppers have higher point estimates (solo account 6.2\%--6.6\%; solo account + household 5.9\%--8.5\%) than high-ticket buyers (1.4\%--1.5\%; Factor~1 OR 0.719). Bootstrap intervals overlap slightly in the small solo-household cell and ignore cluster-assignment uncertainty; the data cannot tell whether the mechanism is memory or another unobserved factor.
+\item \textbf{Underestimation is not linked to higher spend per order.} Underestimators spend \$5.49 less per order overall (\$8.23 less on solo accounts), consistent with frequent small orders rather than big-ticket spending. The 2021 life-shock interactions are not significant, and adjusted $R^2$ is below 0.01.
+\end{enumerate}
+
+\begin{center}
+{\large\bfseries CONCLUSIONS ABOUT THE PROPER PROJECT EXECUTION}
+\end{center}
+\small
+We also learned how to work as a team on real data and data pipelines---pruning and refining data while extracting only useful signal. For example, in feature extraction (Stage~2), instead of using annual totals (which would mechanically give more weight to customers with more orders), we used per-order/per-item structural statistics. We also confronted the bias--variance trade-off in practice:
+\begin{itemize}
+\item \textbf{Factor analysis:} two varimax factors gave clean interpretable dimensions (price level vs.\ basket size/variety), while acknowledging that the 2-factor model is a simplification, rotation signs are arbitrary, and it does not fit exactly.
+\item \textbf{Clustering:} the elbow plot and silhouette diagnostics showed that $K = 3$ is an interpretability choice ($K = 2$ silhouette is slightly higher), and bootstrap CIs helped us see uncertainty; checking solo-account subsets is essential to avoid false conclusions.
+\item \textbf{Classification:} comparing the simpler baseline logistic model with an extended logistic model showed a modest AUC improvement (0.641 $\rightarrow$ 0.672) under class imbalance, explaining why default accuracy can mislead and why threshold diagnostics and ROC/AUC are necessary. Trees and random forests were outside the final pipeline scope.
+\item \textbf{Regression:} keeping models small and omitting underpowered subgroups (solo-household) avoided over-interpreting noisy cells; the low $R^2$ shows how skewed real-world spending limits simple linear models.
+\end{itemize}
+\textbf{Limitations.} The analysis is observational, so we report associations, not causal effects. The survey has no response timestamp; 2021 answers are assumed to describe 2021. Orders are identified by date only. The classification uses a single 75/25 split with no cross-validation. Complete-case exclusions and missing-category/single-item exclusions are documented (4,775 complete feature rows; 4,349 complete classification rows; 165 survey respondents without 2021 purchases). The \$15 cheap-item cutoff and $K = 3$ are design choices; bootstrap CIs ignore cluster-assignment and factor-analysis uncertainty; and the 2022 comparison is a descriptive check, not a model validation.
+
+\vspace{0.15em}
+\begin{center}
+{\large\bfseries REPRODUCIBILITY AND INPUTS}
+\end{center}
+\small
+The analysis requires only the two original files, \var{amazon-purchases.csv} and \var{survey.csv}. In \var{amazon_analysis.R}, the default \var{RUN_FULL_MERGE_ONLY <- FALSE} runs the complete 2021 analysis and descriptive 2022 check directly from those inputs; \var{amazon_merged.csv} is not required. The full-history item-level merge \var{amazon_merged.csv} (all purchase years, equivalent to \var{merge_datasets.R}) is an optional separate output, produced only by setting \var{RUN_FULL_MERGE_ONLY <- TRUE} and clicking Source/Run All or by running \var{Rscript amazon_analysis.R merge}. The switch \var{SAVE_CSVS <- FALSE} (default) keeps all results in memory and writes no CSVs; setting it to \var{TRUE} writes the intermediate analysis CSVs, but never \var{amazon_merged.csv}.
+
+\end{document}
